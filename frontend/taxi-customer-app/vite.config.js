@@ -12,7 +12,7 @@ export default defineConfig({
       manifest: {
         name: 'TaxiCerca',
         short_name: 'TaxiCerca',
-        description: 'Pide tu taxi por WhatsApp',
+        description: 'La app de taxis que funciona en tu WhatsApp',
         theme_color: '#FACC15',
         background_color: '#ffffff',
         display: 'standalone',

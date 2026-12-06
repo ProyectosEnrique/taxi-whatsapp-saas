@@ -144,7 +144,7 @@ async def _handle_sos(phone: str, name: str) -> str:
 # "voy en un taxi" = tarjetita igual para todos (2026-11-13); "voy en el taxi 23" = QR viejos con número
 _TAXI_SCAN_RE = re.compile(r"^\W*(?:hola\W+)?(?:taxicerca\W+)?voy en (?:el|un) taxi(?:\s*#?\s*([A-Za-z0-9]{1,10}))?\W*$",
                            re.IGNORECASE)
-_TAXI_SCAN_FALLBACK = ("🚕 ¡Hola! Esto es *TaxiCerca*, tu taxi por WhatsApp.\n\n"
+_TAXI_SCAN_FALLBACK = ("🚕 ¡Hola! Esto es *TaxiCerca*, *la app de taxis que funciona en tu WhatsApp*.\n\n"
                        "📲 *Guarda este chat:* la próxima vez pide tu taxi aquí. Solo escríbenos a dónde vas "
                        "o mándanos tu ubicación 📍.")
 

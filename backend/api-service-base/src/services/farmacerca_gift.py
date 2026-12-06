@@ -38,5 +38,5 @@ def gift_line(trip: Trip, driver: Driver | None) -> str:
     if not gift:
         return ""
     return (f"\n\n🎁 Por viajar con TaxiCerca te regalamos *${gift['amount']}* en tu "
-            f"Monedero FarmaCerca, _Tu farmacia por WhatsApp_.\n"
+            f"Monedero FarmaCerca, _la app de farmacia que funciona en tu WhatsApp_.\n"
             f"Recógelo aquí 👉 {gift['url']}")

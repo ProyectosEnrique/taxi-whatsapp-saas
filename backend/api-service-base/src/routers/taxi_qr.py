@@ -70,14 +70,14 @@ class _Scan(BaseModel):
 def scan_reply(db: Session, taxi: str) -> str:
     unit = (taxi or "").strip().upper()
     where = f"el taxi *{unit}*" if _UNIT_RE.match(unit) else "un taxi"
-    text = (f"🚕 ¡Hola! Vas en {where} de *TaxiCerca*, tu taxi por WhatsApp.\n\n"
+    text = (f"🚕 ¡Hola! Vas en {where} de *TaxiCerca*, *la app de taxis que funciona en tu WhatsApp*.\n\n"
             "📲 *Guarda este chat:* la próxima vez pide tu taxi aquí. Te damos el precio antes "
             "y te avisamos cuando tu taxi esté llegando. Solo escríbenos a dónde vas o mándanos "
             "tu ubicación 📍.")
     base = (settings.FARMACERCA_GIFT_URL or "").rstrip("/")
     if base:
         text += (f"\n\n🎁 *De regalo:* ${settings.FARMACERCA_GIFT_AMOUNT} en tu Monedero FarmaCerca, "
-                 "_Tu farmacia por WhatsApp_, con envío gratis a domicilio.\n"
+                 "_la app de farmacia que funciona en tu WhatsApp_, con envío gratis a domicilio.\n"
                  f"Recógelo aquí 👉 {base}")
     return text
 

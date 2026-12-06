@@ -93,7 +93,7 @@ async def give(kind: str, phone: str, name: str | None, chat_id: str | None, n: 
     first = (name or "").split()[0] if name else ""
     if kind == "alta":
         head = (f"🎁 <b>¡Bienvenido a TaxiCerca{', ' + first if first else ''}!</b>\n"
-                f"Te regalamos <b>{amount}</b> en tu Monedero FarmaCerca, <i>Tu farmacia por WhatsApp</i>.\n"
+                f"Te regalamos <b>{amount}</b> en tu Monedero FarmaCerca, <i>la app de farmacia que funciona en tu WhatsApp</i>.\n"
                 f"Y por cada uno de tus primeros <b>{TRIP_GIFTS} viajes</b> por TaxiCerca te llegan "
                 f"<b>${settings.FARMACERCA_DRIVER_TRIP_AMOUNT}</b> más (en tus primeras 2 semanas; "
                 f"cada pasajero cuenta una vez).")

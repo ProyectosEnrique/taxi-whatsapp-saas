@@ -10,7 +10,7 @@
           </div>
         </div>
 
-        <h1 class="mt-10 text-4xl sm:text-5xl font-extrabold leading-tight">Pide tu taxi<br>por WhatsApp</h1>
+        <h1 class="mt-10 text-4xl sm:text-5xl font-extrabold leading-tight">La app de taxis<br>que funciona en tu WhatsApp</h1>
         <p class="mt-4 text-lg max-w-xl">
           Escribe un mensaje y te conectamos con un taxi de una base aliada cerca de ti.
           Sin descargar aplicaciones.

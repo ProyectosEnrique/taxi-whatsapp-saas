@@ -36,7 +36,7 @@ def test_first_trip_gets_gift_link(db_session):
     t = _trip(db_session)
     assert gift_for(t, d) == {"amount": 5, "url": "https://farmacia.nexoai.lat/r/taxi"}
     line = gift_line(t, d)
-    assert "$5" in line and "Tu farmacia por WhatsApp" in line and line.rstrip().endswith("/r/taxi")
+    assert "$5" in line and "la app de farmacia que funciona en tu WhatsApp" in line and line.rstrip().endswith("/r/taxi")
 
 
 def test_no_gift_on_second_trip(db_session):
