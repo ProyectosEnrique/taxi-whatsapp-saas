@@ -8,7 +8,8 @@ base pero ya no las usa el código.)
 ================================================================================
 """
 
-from sqlalchemy import Column, Integer, String, Text, Numeric, Boolean, DateTime, ForeignKey, Enum as SAEnum
+from sqlalchemy import (Column, Integer, BigInteger, String, Text, Numeric, Boolean, DateTime, Date, Float,
+                        ForeignKey, LargeBinary, JSON, Enum as SAEnum)
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import enum
@@ -352,3 +353,31 @@ class LocalPOI(Base):
 
     def __repr__(self):
         return f"<LocalPOI(name='{self.name}', lat={self.lat}, lng={self.lng})>"
+
+
+# ==============================================================================
+# HISTORIAL DE UBICACIONES → REPORTE DIARIO (services/location_history.py)
+# ==============================================================================
+
+class DriverPosition(Base):
+    """Una foto por minuto de cada chofer que comparte ubicación en vivo. Es temporal:
+    al día siguiente se resume en LocationDailyReport y se borra."""
+    __tablename__ = "driver_positions"
+
+    id          = Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)
+    driver_id   = Column(Integer, nullable=False, index=True)
+    lat         = Column(Float, nullable=False)
+    lng         = Column(Float, nullable=False)
+    recorded_at = Column(DateTime(timezone=True), nullable=False, index=True)
+
+
+class LocationDailyReport(Base):
+    """Resumen de un día (hora de México): lo único que se guarda del historial."""
+    __tablename__ = "location_daily_reports"
+
+    id         = Column(Integer, primary_key=True)
+    day        = Column(Date, unique=True, nullable=False, index=True)
+    summary    = Column(JSON, nullable=False)
+    map_png    = Column(LargeBinary, nullable=True)
+    positions  = Column(Integer, default=0)      # fotos que se resumieron (y se borraron)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

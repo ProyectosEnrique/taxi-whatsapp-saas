@@ -539,3 +539,44 @@ def driver_earnings_report(
         "total_trips":   len(completed_trips),
         "total_earnings": round(sum(r["earnings"] for r in rows), 2),
     }
+
+
+# ── Reportes diarios de ubicación (services/location_history.py) ─────────────
+
+@router.get("/location-reports")
+def list_location_reports(limit: int = 60, db: Session = Depends(get_db)):
+    from ..models import LocationDailyReport
+    rows = (db.query(LocationDailyReport).order_by(LocationDailyReport.day.desc())
+              .limit(min(max(limit, 1), 400)).all())
+    return [{"day": r.day.isoformat(), "conectados": r.summary.get("conectados"),
+             "horas_taxi": r.summary.get("horas_taxi"), "km_total": r.summary.get("km_total"),
+             "fotos": r.positions, "mapa": r.map_png is not None} for r in rows]
+
+
+@router.get("/location-reports/{day}")
+def get_location_report(day: str, db: Session = Depends(get_db)):
+    from datetime import date as _date
+    from ..models import LocationDailyReport
+    try:
+        d = _date.fromisoformat(day)
+    except ValueError:
+        raise HTTPException(400, "Fecha AAAA-MM-DD")
+    r = db.query(LocationDailyReport).filter(LocationDailyReport.day == d).first()
+    if not r:
+        raise HTTPException(404, "Sin reporte ese día")
+    return r.summary
+
+
+@router.get("/location-reports/{day}/map.png")
+def get_location_report_map(day: str, db: Session = Depends(get_db)):
+    from datetime import date as _date
+    from fastapi.responses import Response as _Resp
+    from ..models import LocationDailyReport
+    try:
+        d = _date.fromisoformat(day)
+    except ValueError:
+        raise HTTPException(400, "Fecha AAAA-MM-DD")
+    r = db.query(LocationDailyReport).filter(LocationDailyReport.day == d).first()
+    if not r or not r.map_png:
+        raise HTTPException(404, "Sin mapa ese día")
+    return _Resp(r.map_png, media_type="image/png")

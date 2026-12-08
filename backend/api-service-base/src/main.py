@@ -22,7 +22,7 @@ from starlette.responses import Response
 
 # Importar routers
 from .routers.payments import router as payments_router, cleanup_expired_pending_payments
-from .models import Trip, TripStatus, Incident, LocalPOI  # noqa: F401 — needed for create_all
+from .models import Trip, TripStatus, Incident, LocalPOI, DriverPosition, LocationDailyReport  # noqa: F401 — needed for create_all
 from .database import SessionLocal
 from .routers.customer_rides import router as customer_router
 from .routers.driver_rides import router as driver_router
@@ -124,6 +124,42 @@ async def _live_location_monitor():
         except Exception as exc:
             logger.error(f"[LiveLocation] Error: {exc}")
         await asyncio.sleep(120)
+
+
+async def _location_history_loop():
+    """Cada minuto: foto de los choferes que comparten ubicación en vivo. Después de las
+    LOCATION_REPORT_HOUR (hora de México): reporte del día anterior al operador por Telegram
+    y se borran las fotos de ese día (services/location_history.py)."""
+    from .services import location_history as lh
+    from .services.telegram import send_message, send_photo
+    if not settings.LOCATION_HISTORY_ENABLED:
+        return
+    await asyncio.sleep(30)
+
+    def _work():
+        db = SessionLocal()
+        try:
+            lh.snapshot(db)
+            made = []
+            for day in lh.pending_days(db):
+                rep = lh.make_report(db, day)
+                made.append((rep.summary, rep.map_png))
+            return made
+        finally:
+            db.close()
+
+    while True:
+        try:
+            # El resumen hace cuentas pesadas (cobertura por colonia): fuera del event loop
+            for summary, png in await asyncio.to_thread(_work):
+                chat = settings.TELEGRAM_ALERT_CHAT_ID
+                if png:
+                    await send_photo(chat, png, f"📍 Mapa del {lh.fmt_day(lh.date.fromisoformat(summary['dia']))}")
+                await send_message(chat, lh.report_text(summary))
+                logger.info(f"[LocationHistory] reporte {summary['dia']}: {summary['fotos']} fotos resumidas y borradas")
+        except Exception as exc:
+            logger.error(f"[LocationHistory] Error: {exc}")
+        await asyncio.sleep(settings.LOCATION_SNAPSHOT_S)
 
 
 async def _ride_timeout_monitor():
@@ -350,6 +386,7 @@ async def lifespan(app: FastAPI):
     asyncio.create_task(_dead_mans_switch())
     asyncio.create_task(_ride_timeout_monitor())
     asyncio.create_task(_live_location_monitor())
+    asyncio.create_task(_location_history_loop())
 
     # Registrar webhook del bot de Telegram con Telegram API
     if settings.TELEGRAM_BOT_TOKEN and settings.PUBLIC_URL:

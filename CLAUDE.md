@@ -456,3 +456,20 @@ La base dio su lista de precios DÍA/NOCHE desde la Central de Autobuses a ~300 
   el panel la manda sola. `GET /pois` devuelve hasta 1000 (antes 50).
 - Tests: `tests/test_tarifas_celaya.py`.
 
+
+## 32. Historial de ubicaciones → reporte diario y se borra (2026-12-08)
+Mientras arrancan los viajes, la base pidió a los choferes compartir ubicación todos los días: se usa para medir
+disponibilidad y cobertura. `services/location_history.py` + loop `main._location_history_loop`:
+- **Captura:** cada `LOCATION_SNAPSHOT_S` (60 s) una fila en `driver_positions` por chofer con ubicación en vivo
+  vigente (`location_live_until` > ahora y posición de ≤ `LOCATION_LIVE_FRESH_MIN`). Peor caso ~58 mil filas/día (~6 MB).
+- **Reporte:** después de `LOCATION_REPORT_HOUR` (6, hora de México) `pending_days` → `make_report` resume el día
+  anterior: taxis por hora, cobertura por colonia (`local_pois` kind=colonia, % de minutos de `COVERAGE_HOURS` "7-22"
+  con taxi a ≤ `COVERAGE_RADIUS_KM` 2 km = 1er anillo de despacho), dónde se estacionan (celdas de 400 m, vecinas
+  < 800 m juntas), km / % en movimiento (> 8 km/h) / cortes (≥ 10 min sin foto) por chofer, quién tiene Telegram y no
+  compartió. Mapa PNG con Pillow (sin calles). Guarda `location_daily_reports` (JSON + PNG) y **en la misma
+  transacción borra las fotos** de ese día; luego manda mapa + texto a `TELEGRAM_ALERT_CHAT_ID` (`send_photo`).
+  Si falla, no se borra nada y se reintenta cada minuto. El primer día después de instalarlo no sale reporte vacío.
+- El cálculo corre en `asyncio.to_thread` (no bloquea el webhook). `LOCATION_HISTORY_ENABLED=false` = apagado.
+- Admin (x-admin-key): `GET /api/v1/admin/location-reports`, `/{AAAA-MM-DD}` (JSON), `/{AAAA-MM-DD}/map.png`.
+- Privacidad: se recomendó que la base avise a los choferes que se registra su recorrido mientras comparten, para
+  qué, y que el detalle se borra al día siguiente. Tests: `tests/test_location_history.py`.

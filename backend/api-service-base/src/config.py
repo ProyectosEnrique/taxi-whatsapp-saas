@@ -107,6 +107,12 @@ class Settings(BaseSettings):
     DISPATCH_RING_WAIT_S: int = 60
     LOCATION_FRESH_MIN: int = 5         # ubicación más vieja que esto no cuenta como "cerca"...
     LOCATION_LIVE_FRESH_MIN: int = 60   # ...salvo con ubicación en vivo activa (estacionado casi no actualiza)
+    # Historial de ubicaciones → reporte diario por Telegram al operador (services/location_history.py)
+    LOCATION_HISTORY_ENABLED: bool = True
+    LOCATION_SNAPSHOT_S: int = 60       # una foto por chofer cada minuto (solo mientras comparte en vivo)
+    LOCATION_REPORT_HOUR: int = 6       # hora de México en que sale el reporte del día anterior
+    COVERAGE_RADIUS_KM: float = 2.0     # una colonia "tiene taxi" si hay uno a esta distancia (= 1er anillo)
+    COVERAGE_HOURS: str = "7-22"        # horas de México que cuentan para la cobertura
     # Avisos por cercanía durante el viaje (ubicación en vivo de Telegram):
     # "Llegué" se marca solo cerca del pasajero y, cerca del destino, se le
     # ofrece al chofer el botón de completar. 0 = desactivado.

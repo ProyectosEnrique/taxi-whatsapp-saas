@@ -153,3 +153,21 @@ async def remove_buttons(chat_id: str, message_id: int) -> bool:
     except Exception as e:
         logger.warning(f"[Telegram] editMessageReplyMarkup exception: {e}")
         return False
+
+
+async def send_photo(chat_id: str, png: bytes, caption: str = "") -> bool:
+    """Envía una imagen PNG (p. ej. el mapa del reporte diario de ubicaciones)."""
+    if not settings.TELEGRAM_BOT_TOKEN or not chat_id or not png:
+        return False
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(_url("sendPhoto"),
+                                     data={"chat_id": chat_id, "caption": caption[:1000], "parse_mode": "HTML"},
+                                     files={"photo": ("mapa.png", png, "image/png")})
+            if resp.status_code != 200:
+                logger.warning(f"[Telegram] sendPhoto error {resp.status_code}: {resp.text[:200]}")
+                return False
+            return True
+    except Exception as e:
+        logger.warning(f"[Telegram] sendPhoto exception: {e}")
+        return False
