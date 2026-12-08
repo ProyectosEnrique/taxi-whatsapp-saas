@@ -172,12 +172,17 @@ def create_driver(payload: dict, db: Session = Depends(get_db)):
     if db.query(Driver).filter(Driver.phone == phone).first():
         raise HTTPException(409, "Teléfono ya registrado")
 
-    import re as _re, uuid as _uuid
+    import re as _re, uuid as _uuid, unicodedata as _ud
     raw_code = payload.get("driver_code") or ""
     if not raw_code:
-        slug = _re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
+        # driver_code es VARCHAR(30): con nombres largos el slug + 5 se pasaba y tronaba con 500.
+        # Sin acentos ("Reséndiz" → "resendiz", antes "res-ndiz").
+        plain = _ud.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+        slug = _re.sub(r'[^a-z0-9]+', '-', plain).strip('-')[:24].strip('-') or "chofer"
         raw_code = f"{slug}-{_uuid.uuid4().hex[:4]}"
     driver_code = raw_code.lower().strip()
+    if len(driver_code) > 30:
+        raise HTTPException(400, "driver_code: máximo 30 caracteres")
 
     driver = Driver(
         phone          = phone,
