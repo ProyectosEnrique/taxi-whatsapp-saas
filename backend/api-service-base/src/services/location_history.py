@@ -279,7 +279,9 @@ def report_text(s: dict) -> str:
 
 def _font(size: int):
     from PIL import ImageFont
-    for name in ("DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "arial.ttf"):
+    # DejaVu viene de fonts-dejavu-core (Dockerfile): la letra por defecto de Pillow no trae
+    # acentos ni ≥ – y los dibuja como cuadritos.
+    for name in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "DejaVuSans.ttf", "arial.ttf"):
         try:
             return ImageFont.truetype(name, size)
         except Exception:
