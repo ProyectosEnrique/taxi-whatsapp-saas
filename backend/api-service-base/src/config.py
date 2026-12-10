@@ -130,6 +130,8 @@ class Settings(BaseSettings):
     # Regalo de FarmaCerca en el primer viaje (ver services/farmacerca_gift.py). Vacío = apagado.
     FARMACERCA_GIFT_URL: str = "https://farmacia.nexoai.lat/r/taxi"
     FARMACERCA_GIFT_AMOUNT: int = 5
+    # Franja de FarmaCerca en la página de seguimiento cuando el viaje no lleva regalo (farmacerca_gift.promo_for)
+    FARMACERCA_PROMO_ON: bool = True
     # Regalo de los choferes: $30 al alta + $5 por cada uno de sus primeros 10 viajes (services/farmacerca_driver_gift.py).
     # FARMACERCA_DRIVER_SECRET vacío = apagado (el secreto del aliado vive solo en .env)
     FARMACERCA_API_URL: str = "https://farmacia.nexoai.lat"

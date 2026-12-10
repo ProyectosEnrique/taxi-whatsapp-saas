@@ -9,7 +9,7 @@ from src.config import settings
 from src.database import get_db
 from src.models import Driver, Trip, TripStatus
 from src.routers import customer_rides
-from src.services.farmacerca_gift import gift_for, gift_line
+from src.services.farmacerca_gift import gift_for, gift_line, promo_for
 
 _PASSENGER = "+524610000099"
 
@@ -82,3 +82,22 @@ def test_public_track_includes_gift(db_session):
     paths = [r.path for r in app.routes if "public-track" in getattr(r, "path", "")]
     data = client.get(paths[0].replace("{ride_id}", t.trip_id)).json()
     assert data["gift"]["url"].endswith("/r/taxi")
+
+
+def test_promo_strip_only_without_gift(db_session):
+    """Franja fija de FarmaCerca (2026-12-10): solo cuando el viaje NO lleva regalo, nunca en cancelados."""
+    d = _driver(db_session)
+    first = _trip(db_session)
+    assert promo_for(first, gift_for(first, d)) is None          # primer viaje: va el regalo, no la franja
+    second = _trip(db_session, status=TripStatus.IN_PROGRESS if hasattr(TripStatus, "IN_PROGRESS") else TripStatus.COMPLETED)
+    assert gift_for(second, d) is None
+    p = promo_for(second, None)
+    assert p and p["url"].startswith("https://wa.me/13158175577?text=")
+    cancelled = _trip(db_session, status=TripStatus.CANCELLED)
+    assert promo_for(cancelled, None) is None
+    old = settings.FARMACERCA_PROMO_ON
+    settings.FARMACERCA_PROMO_ON = False
+    try:
+        assert promo_for(second, None) is None
+    finally:
+        settings.FARMACERCA_PROMO_ON = old

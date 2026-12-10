@@ -18,7 +18,7 @@ from ..auth import hash_password, verify_password, create_token, get_current_cus
 from ..fare_service import get_fare_config, trip_fare, route_km_min
 from ..config import settings
 from ..services import trip_chat
-from ..services.farmacerca_gift import gift_for
+from ..services.farmacerca_gift import gift_for, promo_for
 from ..rate_limit import limiter
 
 logger = logging.getLogger(__name__)
@@ -554,8 +554,9 @@ def public_track(ride_id: str, db: Session = Depends(get_db)):
             "lng": _sf(driver.current_lng),
         } if driver else None,
         "fare": float(trip.fare or 0),
-        # Banner "regalo de FarmaCerca" (solo primer viaje y taxi dado de alta en FarmaCerca)
-        "gift": gift_for(trip, driver, db),
+        # Banner "regalo de FarmaCerca" (solo primer viaje) o, si no le toca, franja fija de FarmaCerca
+        "gift": (gift := gift_for(trip, driver, db)),
+        "farmacerca": promo_for(trip, gift),
     }
 
 

@@ -7,7 +7,13 @@ propio regalo de alta (services/farmacerca_driver_gift.py).
 
 Se menciona una sola vez: en el aviso de "Llegaste" y como banner en la página
 de seguimiento. FARMACERCA_GIFT_URL vacío = apagado.
+
+Franja fija (2026-12-10, `promo_for`): en los demás viajes (el pasajero ya recibió o no le toca regalo) la página de
+seguimiento muestra una línea discreta de FarmaCerca (envío gratis) que abre su WhatsApp. No manda mensajes: es solo la
+página que el pasajero ya tiene abierta mientras espera su taxi. FARMACERCA_PROMO_ON=false = apagada.
 """
+from urllib.parse import quote
+
 from sqlalchemy.orm import Session, object_session
 
 from ..config import settings
@@ -40,3 +46,14 @@ def gift_line(trip: Trip, driver: Driver | None) -> str:
     return (f"\n\n🎁 Por viajar con TaxiCerca te regalamos *${gift['amount']}* en tu "
             f"Monedero FarmaCerca, _la app de farmacia que funciona en tu WhatsApp_.\n"
             f"Recógelo aquí 👉 {gift['url']}")
+
+
+def promo_for(trip: Trip, gift: dict | None) -> dict | None:
+    """Franja de FarmaCerca para la página de seguimiento cuando el viaje no lleva regalo (o None)."""
+    if gift or not settings.FARMACERCA_PROMO_ON or trip.status == TripStatus.CANCELLED:
+        return None
+    num = "".join(ch for ch in (settings.FARMACERCA_WA_NUMBER or "") if ch.isdigit())
+    if not num:
+        return None
+    text = "Hola, vengo de TaxiCerca 🚕"
+    return {"url": f"https://wa.me/{num}?text={quote(text)}"}

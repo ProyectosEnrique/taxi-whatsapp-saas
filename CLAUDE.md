@@ -266,6 +266,11 @@ Este repo nació de una plantilla SaaS multi-tenant genérica (restaurante/farma
   FarmaCerca abona $5 al pasajero y $3 al chofer. `FARMACERCA_GIFT_URL=""` = apagado.
 - Se menciona una sola vez: línea extra en el aviso "Llegaste" (`telegram_bot._notify_customer_wa` y
   `driver_rides.complete_ride`) y banner `gift` en `/seguimiento` (`public_track` → `TrackPublicView.vue`).
+- **Franja fija (2026-12-10):** en los viajes que NO llevan regalo (ya lo recibió), `/seguimiento` muestra una línea
+  discreta "💊 FarmaCerca · medicinas a domicilio con envío gratis" que abre el WhatsApp de FarmaCerca
+  (`farmacerca_gift.promo_for` → `public_track.farmacerca`; `FARMACERCA_WA_NUMBER`). No manda mensajes. Nunca en
+  cancelados. `FARMACERCA_PROMO_ON=false` = apagada. ⚠️ El regalo de `/r/taxi` necesita el aliado `TAXI` dado de alta
+  en FarmaCerca (category `taxi`, `fixed`); si no existe, el link cae en la página del Monedero sin regalo.
 - `taxi_number` se pone con `PUT /api/v1/admin/drivers/{phone}` (`{"taxi_number": "23"}`). Sin número no se promete nada.
 - (2026-11-16) El panel tiene el campo "Número de taxi (el de la base)" y ya no pide color (los taxis de la base son del
   mismo color). El pasajero ve "Taxi *23* · marca modelo — *placas*" (`telegram_bot._vehicle_line`, `public_track`).

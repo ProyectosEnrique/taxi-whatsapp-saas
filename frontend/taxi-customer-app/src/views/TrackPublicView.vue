@@ -100,13 +100,20 @@
       <div v-if="ride.gift && ride.status !== 'cancelled'" class="info-card gift-card">
         <p v-if="!isCompleted">
           🎁 Al terminar tu viaje te regalamos <strong>${{ ride.gift.amount }}</strong> en tu
-          Monedero FarmaCerca, <em>Tu farmacia por WhatsApp</em>.
+          Monedero FarmaCerca, <em>la app de farmacia que funciona en tu WhatsApp</em>.
         </p>
         <template v-else>
           <p>🎁 Por viajar con TaxiCerca tienes <strong>${{ ride.gift.amount }}</strong> en tu Monedero FarmaCerca.</p>
           <a :href="ride.gift.url" class="btn-gift" target="_blank" rel="noopener">Recoger mi regalo</a>
         </template>
       </div>
+
+      <!-- Franja FarmaCerca (viajes sin regalo): discreta, sin mensajes -->
+      <a v-else-if="ride.farmacerca" :href="ride.farmacerca.url" class="info-card farma-strip" target="_blank" rel="noopener">
+        <span class="farma-ic">💊</span>
+        <span><strong>FarmaCerca</strong> · medicinas a domicilio con envío gratis.
+          <em>La app de farmacia que funciona en tu WhatsApp.</em></span>
+      </a>
 
       <!-- Finished -->
       <div v-if="isFinished" class="info-card finished-card">
@@ -617,6 +624,12 @@ onUnmounted(() => {
 .eta-main { font-size: 18px; font-weight: 700; }
 .eta-sub { font-size: 13px; opacity: .8; }
 
+.farma-strip {
+  display: flex; gap: 10px; align-items: center; text-decoration: none;
+  background: #f4faf6; border: 1px solid #d3eadb; color: #1b4332; font-size: 13px; line-height: 1.35;
+}
+.farma-strip em { color: #2d6a4f; }
+.farma-ic { font-size: 22px; }
 .gift-card {
   background: #effaf3;
   border: 1px solid #b7e4c7;
