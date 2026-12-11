@@ -244,6 +244,79 @@ def test_everyone_flag_renotifies_all(db_session, sent):
     assert sorted(_chats(sent)[1:]) == ["chat1", "chat2"]
 
 
+# ── Primero solo al más cercano (DISPATCH_NEAREST_FIRST_S) ──────────────────
+
+def test_nearest_driver_gets_the_ride_alone_first(db_session, sent):
+    _driver(db_session, 1, lat=20.5490, lng=-100.8000)   # ~1 km
+    _driver(db_session, 5, lat=20.5427, lng=-100.8000)   # ~0.3 km: el más cercano
+    _driver(db_session, 2, lat=20.5670, lng=-100.8000)   # ~3 km
+    _driver(db_session, 3)                               # sin ubicación
+    trip = _trip(db_session)
+
+    assert asyncio.run(telegram_bot._dispatch_nearest(trip, db_session)) is True
+    assert _chats(sent) == ["chat5"]
+    assert "Estás a 0.3 km" in sent["ride"][0][1]
+
+    # Si no acepta: 1er círculo (sin repetirle), luego 4 km, luego todos
+    asyncio.run(telegram_bot._expand_later(trip.trip_id, 0, first_wait=0))
+    assert _chats(sent) == ["chat5", "chat1", "chat2", "chat3"]
+
+
+def test_nearest_first_then_nobody_else_if_accepted(db_session, sent):
+    _driver(db_session, 1, lat=20.5490, lng=-100.8000)
+    _driver(db_session, 5, lat=20.5427, lng=-100.8000)
+    trip = _trip(db_session)
+
+    asyncio.run(telegram_bot._dispatch_nearest(trip, db_session))
+    trip.status = TripStatus.CONFIRMED
+    trip.driver_phone = "+524610000005"
+    db_session.commit()
+    asyncio.run(telegram_bot._expand_later(trip.trip_id, 0, first_wait=0))
+    assert _chats(sent) == ["chat5"]
+
+
+def test_no_solo_round_when_nearest_is_beyond_last_ring(db_session, sent):
+    _driver(db_session, 1, lat=20.6000, lng=-100.8000)   # ~6.7 km
+    trip = _trip(db_session)
+    assert asyncio.run(telegram_bot._dispatch_nearest(trip, db_session)) is False
+    assert _chats(sent) == []
+
+
+def test_no_solo_round_without_fresh_locations(db_session, sent):
+    _driver(db_session, 1)
+    _driver(db_session, 2, lat=20.5410, lng=-100.8000, minutes_ago=30)
+    trip = _trip(db_session)
+    assert asyncio.run(telegram_bot._dispatch_nearest(trip, db_session)) is False
+
+
+def test_notify_new_ride_starts_with_nearest_only(db_session, sent, monkeypatch):
+    monkeypatch.setattr(settings, "DISPATCH_NEAREST_FIRST_S", 0.05)
+    _driver(db_session, 1, lat=20.5490, lng=-100.8000)
+    _driver(db_session, 5, lat=20.5427, lng=-100.8000)
+    trip = _trip(db_session)
+
+    async def run():
+        await telegram_bot.notify_drivers_new_ride(trip, db_session)
+        assert _chats(sent) == ["chat5"]
+        await asyncio.sleep(0.2)          # pasa la espera: se amplía al 1er círculo
+
+    asyncio.run(run())
+    assert _chats(sent) == ["chat5", "chat1"]
+
+
+def test_notify_new_ride_without_solo_round_when_disabled(db_session, sent, monkeypatch):
+    monkeypatch.setattr(settings, "DISPATCH_NEAREST_FIRST_S", 0)
+    _driver(db_session, 1, lat=20.5490, lng=-100.8000)
+    _driver(db_session, 5, lat=20.5427, lng=-100.8000)
+    trip = _trip(db_session)
+
+    async def run():
+        await telegram_bot.notify_drivers_new_ride(trip, db_session)
+
+    asyncio.run(run())
+    assert sorted(_chats(sent)) == ["chat1", "chat5"]
+
+
 # ── Compartir ubicación = disponible; detenerla o que venza = descanso ───────
 
 def _get(db, chat="chat1"):

@@ -966,12 +966,37 @@ async def _dispatch(trip: Trip, db: Session, ring: int, everyone: bool = False) 
     return None
 
 
-async def _expand_later(trip_id: str, ring: int) -> None:
+async def _dispatch_nearest(trip: Trip, db: Session) -> bool:
+    """Ofrece el viaje solo al chofer más cercano con ubicación reciente, si está
+    dentro del último círculo. Devuelve True si se le avisó."""
+    rings = _rings_km()
+    if not rings or trip.origin_lat is None or trip.origin_lng is None:
+        return False
+    best, best_km = None, math.inf
+    for d in (db.query(Driver)
+              .filter(Driver.is_online == True, Driver.is_active == True, Driver.telegram_chat_id.isnot(None))
+              .all()):
+        if _location_fresh(d):
+            km = _haversine_km(float(d.current_lat), float(d.current_lng),
+                               float(trip.origin_lat), float(trip.origin_lng))
+            if km < best_km:
+                best, best_km = d, km
+    if best is None or best_km > rings[-1]:
+        return False
+    logger.info(f"[TelegramBot] Viaje {trip.trip_id}: primero solo a {best.name} ({best_km:.1f} km)")
+    await _send_ride(trip, [best], {best.id: best_km})
+    return True
+
+
+async def _expand_later(trip_id: str, ring: int, first_wait: float | None = None) -> None:
     """Si nadie aceptó en DISPATCH_RING_WAIT_S, avisa al siguiente círculo.
+    `first_wait` = espera antes de la primera ampliación (tras el aviso solo al más cercano).
     Corre aparte (asyncio.create_task); si el proceso se reinicia antes, el
     _ride_timeout_monitor de main.py re-avisa a todos a los 3 min."""
+    wait = settings.DISPATCH_RING_WAIT_S if first_wait is None else first_wait
     while ring is not None:
-        await asyncio.sleep(settings.DISPATCH_RING_WAIT_S)
+        await asyncio.sleep(wait)
+        wait = settings.DISPATCH_RING_WAIT_S
         db = SessionLocal()
         try:
             trip = db.query(Trip).filter(Trip.trip_id == trip_id).first()
@@ -986,11 +1011,15 @@ async def _expand_later(trip_id: str, ring: int) -> None:
 
 
 async def notify_drivers_new_ride(trip: Trip, db: Session, everyone: bool = False) -> None:
-    """Avisa de un viaje nuevo: primero a los choferes con ubicación reciente
-    dentro del 1er círculo (DISPATCH_RINGS_KM), luego amplía cada
-    DISPATCH_RING_WAIT_S, y al final a todos los online. Si nadie tiene
-    ubicación reciente (o everyone=True) avisa a todos de una vez, como antes.
+    """Avisa de un viaje nuevo: primero SOLO al chofer más cercano durante
+    DISPATCH_NEAREST_FIRST_S; luego a los choferes con ubicación reciente
+    dentro del 1er círculo (DISPATCH_RINGS_KM), amplía cada DISPATCH_RING_WAIT_S,
+    y al final a todos los online. Si nadie tiene ubicación reciente (o
+    everyone=True) avisa a todos de una vez, como antes.
     El primero que acepta se lo lleva (callback accept_)."""
+    if not everyone and settings.DISPATCH_NEAREST_FIRST_S > 0 and await _dispatch_nearest(trip, db):
+        asyncio.create_task(_expand_later(trip.trip_id, 0, first_wait=settings.DISPATCH_NEAREST_FIRST_S))
+        return
     next_ring = await _dispatch(trip, db, 0, everyone=everyone)
     if next_ring is not None:
         asyncio.create_task(_expand_later(trip.trip_id, next_ring))

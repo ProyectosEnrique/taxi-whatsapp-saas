@@ -105,6 +105,9 @@ class Settings(BaseSettings):
     # DISPATCH_RING_WAIT_S segundos, al siguiente; al final, a todos los online.
     DISPATCH_RINGS_KM: str = "2,4"      # vacío = avisar a todos de una vez (como antes)
     DISPATCH_RING_WAIT_S: int = 60
+    # Antes de los círculos: el viaje se ofrece SOLO al chofer más cercano (dentro del último
+    # círculo) durante estos segundos; si no acepta, sigue el despacho normal. 0 = apagado.
+    DISPATCH_NEAREST_FIRST_S: int = 20
     LOCATION_FRESH_MIN: int = 5         # ubicación más vieja que esto no cuenta como "cerca"...
     LOCATION_LIVE_FRESH_MIN: int = 60   # ...salvo con ubicación en vivo activa (estacionado casi no actualiza)
     # Historial de ubicaciones → reporte diario por Telegram al operador (services/location_history.py)

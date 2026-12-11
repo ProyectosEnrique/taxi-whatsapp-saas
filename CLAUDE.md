@@ -245,7 +245,14 @@ Este repo nació de una plantilla SaaS multi-tenant genérica (restaurante/farma
 - **Despacho (`notify_drivers_new_ride`):** con ubicación fresca (≤ `LOCATION_FRESH_MIN`=5 min) avisa primero a los choferes a ≤ 2 km del origen, si nadie acepta en `DISPATCH_RING_WAIT_S`=60 s a ≤ 4 km, y luego a todos los online (`DISPATCH_RINGS_KM="2,4"`; vacío = todos de una vez, como antes). Sin nadie con ubicación fresca → todos de una vez. La ampliación corre en `asyncio.create_task(_expand_later)`; si el proceso se reinicia, `_ride_timeout_monitor` re-avisa a todos (`everyone=True`) a los 3 min. `ride_notifs.add` acumula avisos de todas las tandas para marcarlos "ya fue tomado".
 - Estacionado (formado en la Central) Telegram casi no manda actualizaciones: con ubicación en vivo activa (`drivers.location_live_until`, se borra cuando llega la última edición sin `live_period`) la última posición vale hasta `LOCATION_LIVE_FRESH_MIN`=60 min.
 - Distancia en línea recta (haversine). Pendiente: turno de fila para taxis dentro de la Central (todos están "igual de cerca").
-- Tests: `tests/test_telegram_location.py` (14).
+- **Primero solo al más cercano (2026-12-11):** antes de los círculos, `_dispatch_nearest` ofrece el viaje SOLO al chofer
+  con ubicación reciente más cercano (si está dentro del último círculo) durante `DISPATCH_NEAREST_FIRST_S`=20 s
+  (`_expand_later(..., first_wait=…)`); si no acepta, sigue el despacho normal sin repetirle el aviso. 0 = apagado.
+  Los re-avisos del `_ride_timeout_monitor` (`everyone=True`) no pasan por esta ronda. En la Central "el más cercano" es
+  por metros (no hay turno de fila).
+- Simulación sin choferes reales: `python simulacion/simular_despacho.py <carpeta>` (código real del despacho, SQLite en
+  memoria, Telegram/WhatsApp falsos, red bloqueada, reloj simulado) → mapas + bitácora + PDF.
+- Tests: `tests/test_telegram_location.py` (20).
 
 ## 16. Menos cambios de app para el chofer (2026-11-07)
 
