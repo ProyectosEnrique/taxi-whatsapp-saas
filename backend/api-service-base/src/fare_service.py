@@ -155,37 +155,45 @@ def _meters(lat1, lng1, lat2, lng2) -> float:
     return _straight_km(float(lat1), float(lng1), float(lat2), float(lng2)) * 1000
 
 
-def central_list_price(db: Session, cfg, olat, olng, dlat, dlng) -> float | None:
-    """Precio de la lista si el viaje es Central ↔ lugar de la lista; None si no aplica."""
+def _active_pois(db: Session) -> list:
     from .models import LocalPOI
+    try:
+        return db.query(LocalPOI).filter(LocalPOI.is_active == True).all()  # noqa: E712
+    except Exception:
+        return []
+
+
+def _place_at(pois: list, lat, lng, priced_only: bool = False):
+    """Lugar de `local_pois` en ese punto: a ≤ 150 m de cualquier lugar, o a ≤ 500 m de una colonia (la más cercana)."""
+    cand = [(p, _meters(lat, lng, p.lat, p.lng)) for p in pois
+            if p.kind != "central" and (not priced_only or p.central_price_day is not None)]
+    exact = [x for x in cand if x[1] <= EXACT_PLACE_M]
+    near = exact or [x for x in cand if x[0].kind == "colonia" and x[1] <= COLONIA_RADIUS_M]
+    return min(near, key=lambda x: x[1])[0] if near else None
+
+
+def _at_central(pois: list, lat, lng) -> bool:
+    return any(_meters(lat, lng, c.lat, c.lng) <= CENTRAL_RADIUS_M for c in pois if c.kind == "central")
+
+
+def central_list_price(db: Session, cfg, olat, olng, dlat, dlng, pois: list | None = None) -> float | None:
+    """Precio de la lista si el viaje es Central ↔ lugar de la lista; None si no aplica."""
     if not (olat and olng and dlat and dlng):
         return None
-    try:
-        pois = db.query(LocalPOI).filter(LocalPOI.is_active == True).filter(  # noqa: E712
-            (LocalPOI.kind == "central") | (LocalPOI.central_price_day.isnot(None))).all()
-    except Exception:
+    pois = _active_pois(db) if pois is None else pois
+    if not any(p.kind == "central" for p in pois):
         return None
-    centrals = [p for p in pois if p.kind == "central"]
-    if not centrals:
-        return None
-
-    def at_central(lat, lng):
-        return any(_meters(lat, lng, c.lat, c.lng) <= CENTRAL_RADIUS_M for c in centrals)
-
-    if at_central(olat, olng):
+    if _at_central(pois, olat, olng):
         lat, lng = dlat, dlng
-    elif at_central(dlat, dlng):
+    elif _at_central(pois, dlat, dlng):
         lat, lng = olat, olng
     else:
         return None
-    if at_central(lat, lng):
+    if _at_central(pois, lat, lng):
         return None
-    priced = [(p, _meters(lat, lng, p.lat, p.lng)) for p in pois if p.central_price_day is not None]
-    exact = [x for x in priced if x[1] <= EXACT_PLACE_M]
-    near = exact or [x for x in priced if x[0].kind == "colonia" and x[1] <= COLONIA_RADIUS_M]
-    if not near:
+    poi = _place_at(pois, lat, lng, priced_only=True)
+    if poi is None:
         return None
-    poi = min(near, key=lambda x: x[1])[0]
     if is_night(cfg) and poi.central_price_night is not None:
         return float(poi.central_price_night)
     if is_night(cfg):
@@ -193,10 +201,44 @@ def central_list_price(db: Session, cfg, olat, olng, dlat, dlng) -> float | None
     return float(poi.central_price_day)
 
 
+# ── Tablas DESDE/HACIA firmadas por la base + extra por lugar (2026-12-12) ────
+def pair_price(db: Session, cfg, origin, dest) -> float | None:
+    """Precio fijo entre dos lugares (tabla `pair_fares`), o None. Si falta ese sentido, el contrario."""
+    from .models import PairFare
+    if origin is None or dest is None or origin.id == dest.id:
+        return None
+    try:
+        row = (db.query(PairFare).filter(PairFare.origin_poi_id == origin.id, PairFare.dest_poi_id == dest.id).first()
+               or db.query(PairFare).filter(PairFare.origin_poi_id == dest.id, PairFare.dest_poi_id == origin.id).first())
+    except Exception:
+        return None
+    if row is None:
+        return None
+    if is_night(cfg):
+        if row.price_night is not None:
+            return float(row.price_night)
+        return float(row.price_day) + float(getattr(cfg, "night_surcharge", 0) or 0)
+    return float(row.price_day)
+
+
+def place_surcharge(*places) -> float:
+    """Extra del lugar lejano; si los dos extremos tienen, el mayor (no se suman)."""
+    return max([float(p.surcharge) for p in places if p is not None and getattr(p, "surcharge", None)] or [0.0])
+
+
 def trip_fare(db: Session, cfg, olat, olng, dlat, dlng, distance_km: float) -> float:
-    """Tarifa de un viaje: lista de la Central si aplica, si no la fórmula."""
-    listed = central_list_price(db, cfg, olat, olng, dlat, dlng)
-    return listed if listed is not None else calculate_fare(cfg, distance_km)
+    """Tarifa de un viaje: 1) lista de la Central; 2) tabla entre lugares firmada por la base;
+    3) fórmula + extra del lugar lejano."""
+    pois = _active_pois(db) if (olat and olng and dlat and dlng) else []
+    listed = central_list_price(db, cfg, olat, olng, dlat, dlng, pois=pois)
+    if listed is not None:
+        return listed
+    o = _place_at(pois, olat, olng) if pois else None
+    d = _place_at(pois, dlat, dlng) if pois else None
+    pair = pair_price(db, cfg, o, d)
+    if pair is not None:
+        return pair
+    return calculate_fare(cfg, distance_km) + place_surcharge(o, d)
 
 
 def _round_to_5(amount: float) -> int:

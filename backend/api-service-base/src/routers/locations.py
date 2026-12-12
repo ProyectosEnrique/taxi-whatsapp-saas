@@ -88,6 +88,7 @@ def _poi_fmt(poi: LocalPOI) -> dict:
         "kind":    poi.kind or "lugar",
         "central_price_day":   float(poi.central_price_day) if poi.central_price_day is not None else None,
         "central_price_night": float(poi.central_price_night) if poi.central_price_night is not None else None,
+        "surcharge":           float(poi.surcharge) if getattr(poi, "surcharge", None) is not None else None,
     }
 
 
@@ -291,6 +292,7 @@ class POICreate(BaseModel):
     kind:     str = "lugar"
     central_price_day:   float | None = None
     central_price_night: float | None = None
+    surcharge:           float | None = None
 
 
 @router.get("/pois")
@@ -315,6 +317,7 @@ def create_poi(body: POICreate, db: Session = Depends(get_db)):
         kind=body.kind,
         central_price_day=body.central_price_day,
         central_price_night=body.central_price_night,
+        surcharge=body.surcharge,
     )
     db.add(poi)
     db.commit()

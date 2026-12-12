@@ -11,7 +11,7 @@ from conftest import _override_get_db
 from src import fare_service
 from src.config import settings
 from src.database import get_db
-from src.models import LocalPOI
+from src.models import LocalPOI, PairFare
 from src.routers import locations, whatsapp
 
 CENTRAL = (20.5137187, -100.8068808)
@@ -94,6 +94,51 @@ def test_entre_otros_puntos_usa_la_formula(monkeypatch, pois):
 def test_desde_la_central_a_un_punto_fuera_de_la_lista_usa_la_formula(monkeypatch, pois):
     _at_mexico_hour(monkeypatch, 12)
     assert fare_service.trip_fare(pois, Cfg, *CENTRAL, 20.4900, -100.7500, 8.0) == 105
+
+
+# ── Tablas entre lugares firmadas por la base + extra por lugar (2026-12-12) ──
+COLOSIO = (20.4900, -100.7500)
+
+
+@pytest.fixture
+def tabla(pois):
+    v = pois.query(LocalPOI).filter_by(name="Villas del Bajío").one()
+    h = pois.query(LocalPOI).filter_by(name="Hotel Soleil").one()
+    pois.add(LocalPOI(name="Colosio", lat=COLOSIO[0], lng=COLOSIO[1], kind="colonia", central_price_day=160,
+                      central_price_night=180, surcharge=30))
+    pois.add(PairFare(origin_poi_id=v.id, dest_poi_id=h.id, price_day=150, price_night=160))
+    pois.commit()
+    return pois
+
+
+def test_pareja_de_la_tabla_cobra_la_tabla(monkeypatch, tabla):
+    _at_mexico_hour(monkeypatch, 12)
+    assert fare_service.trip_fare(tabla, Cfg, *VILLAS_BAJIO, *HOTEL, 7.0) == 150
+    _at_mexico_hour(monkeypatch, 23)
+    assert fare_service.trip_fare(tabla, Cfg, *VILLAS_BAJIO, *HOTEL, 7.0) == 160
+
+
+def test_sentido_contrario_usa_la_misma_pareja(monkeypatch, tabla):
+    _at_mexico_hour(monkeypatch, 12)
+    # una calle de Villas del Bajío (a ~200 m) como destino
+    assert fare_service.trip_fare(tabla, Cfg, *HOTEL, 20.5618, -100.8300, 7.0) == 150
+
+
+def test_lugar_lejano_suma_su_extra_a_la_formula(monkeypatch, tabla):
+    _at_mexico_hour(monkeypatch, 12)
+    assert fare_service.trip_fare(tabla, Cfg, *HOTEL, *COLOSIO, 7.0) == 95 + 30
+    _at_mexico_hour(monkeypatch, 23)
+    assert fare_service.trip_fare(tabla, Cfg, *COLOSIO, *HOTEL, 7.0) == 105 + 30
+
+
+def test_la_central_sigue_cobrando_su_lista_sin_extra(monkeypatch, tabla):
+    _at_mexico_hour(monkeypatch, 12)
+    assert fare_service.trip_fare(tabla, Cfg, *CENTRAL, *COLOSIO, 8.0) == 160
+
+
+def test_punto_sin_lugar_usa_la_formula_sin_extra(monkeypatch, tabla):
+    _at_mexico_hour(monkeypatch, 12)
+    assert fare_service.trip_fare(tabla, Cfg, 20.53, -100.80, 20.54, -100.79, 4.0) == 70
 
 
 # ── Búsqueda del bot ─────────────────────────────────────────────────────────

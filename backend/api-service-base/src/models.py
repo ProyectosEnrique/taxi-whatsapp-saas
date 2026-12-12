@@ -348,11 +348,28 @@ class LocalPOI(Base):
     # Precio de la lista de la base desde/hacia la Central de Autobuses (vacío = se usa la fórmula)
     central_price_day   = Column(Numeric(10, 2))
     central_price_night = Column(Numeric(10, 2))
+    # Extra fijo cuando el viaje (fuera de las listas) sale o llega aquí: lugares lejanos o fuera de la zona urbana
+    # (revisión de la base 2026-12-12). Se suma a la fórmula; si los dos extremos tienen, el mayor.
+    surcharge  = Column(Numeric(10, 2))
     is_active  = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     def __repr__(self):
         return f"<LocalPOI(name='{self.name}', lat={self.lat}, lng={self.lng})>"
+
+
+class PairFare(Base):
+    """Precio fijo entre dos lugares de `local_pois` (tablas DESDE/HACIA firmadas por la base, 2026-12-12).
+    Por sentido; si falta un sentido se usa el contrario."""
+    __tablename__ = "pair_fares"
+
+    id            = Column(Integer, primary_key=True, index=True)
+    origin_poi_id = Column(Integer, nullable=False, index=True)
+    dest_poi_id   = Column(Integer, nullable=False, index=True)
+    price_day     = Column(Numeric(10, 2), nullable=False)
+    price_night   = Column(Numeric(10, 2))
+    source        = Column(String(50), default="revision-base")
+    created_at    = Column(DateTime(timezone=True), server_default=func.now())
 
 
 # ==============================================================================

@@ -355,6 +355,8 @@ async def lifespan(app: FastAPI):
         ("local_pois",  "kind",                           "VARCHAR(20) DEFAULT 'lugar'"),
         ("local_pois",  "central_price_day",              "NUMERIC(10,2)"),
         ("local_pois",  "central_price_night",            "NUMERIC(10,2)"),
+        # Extra por lugar lejano (revisión de la base 2026-12-12); pair_fares la crea create_all
+        ("local_pois",  "surcharge",                      "NUMERIC(10,2)"),
     ]
     # Tablas nuevas (incidents, fare_config) las crea create_all automáticamente
     # Sembrar fare_config fila única si no existe

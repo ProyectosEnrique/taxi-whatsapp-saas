@@ -485,3 +485,21 @@ disponibilidad y cobertura. `services/location_history.py` + loop `main._locatio
 - Admin (x-admin-key): `GET /api/v1/admin/location-reports`, `/{AAAA-MM-DD}` (JSON), `/{AAAA-MM-DD}/map.png`.
 - Privacidad: se recomendó que la base avise a los choferes que se registra su recorrido mientras comparten, para
   qué, y que el detalle se borra al día siguiente. Tests: `tests/test_location_history.py`.
+
+## 33. Revisión firmada por la base: precios entre lugares + extra por lugar lejano (2026-12-12)
+La base revisó y firmó el documento de §31 (tesorero, 12-dic-2026; escaneo y transcripción en
+`Downloads\TaxiCerca\6 Tarifas Celaya\Revision de la base 2026-12-12\`). Aprobaron $30 + $9.50/km, mínimo $70; noche
+de 10 pm a 6 am (+$10); los asteriscos siguen. Corrigieron 175 de 410 precios de las 10 tablas DESDE/HACIA.
+- `fare_service.trip_fare` ahora va en 3 pasos: (1) lista de la Central (§31, igual); (2) **`pair_fares`**: los dos
+  extremos son lugares de `local_pois` (`_place_at`: ≤ 150 m de un lugar o ≤ 500 m de una colonia) y hay precio para esa
+  pareja → ese precio (de noche `price_night`, o día + `night_surcharge`); si falta ese sentido se usa el contrario;
+  (3) fórmula **+ `local_pois.surcharge`** del origen o del destino (el mayor, no se suman). La lista de la Central no
+  lleva extra.
+- Cargado en prod (`added_by`/`source = 'revision-base-20261212'`, SQL re-ejecutable `tarifas_revision_base_20261212.sql`
+  en la carpeta de arriba y en el VPS `/root/`): 410 parejas (corregidas + aceptadas tal cual), extra en 5 lugares
+  lejanos (montos solo en la base de datos y en esa carpeta: el repo es público), un precio corregido de la lista de la
+  Central, y 26 de los 39 lugares sin ubicar (con la referencia que escribió la base, revisados contra su precio).
+  Tachados por la base (no existen): Palma Real, Parque Floresta, Reforma, Universidad Militarizada, Zona Residencial,
+  Hotel Memora. Faltan: Clínica Santa Lucía, El Sillar, Pueblito de San Ángel, Santa Cecilia, Valle de los Naranjos
+  Norte, Hotel JR, Praderas del Bosque.
+- `GET/POST /api/v1/locations/pois` llevan `surcharge`. Tests: `tests/test_tarifas_celaya.py`.
