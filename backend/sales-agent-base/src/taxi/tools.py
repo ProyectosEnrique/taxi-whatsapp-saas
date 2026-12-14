@@ -4,6 +4,7 @@ en formato OpenAI tools + el dispatcher que las ejecuta de verdad.
 """
 import json
 import logging
+import time
 
 from . import session as sess
 from . import taxi_client as client
@@ -159,7 +160,9 @@ def run_tool(name: str, args: dict, phone: str, session: dict | None = None) -> 
             float(args.get("dest_lng", 0)),
         )
         if session is not None and isinstance(est, dict) and est.get("fare"):
-            session.setdefault("context", {})["last_fare"] = est["fare"]
+            ctx = session.setdefault("context", {})
+            ctx["last_fare"] = est["fare"]
+            ctx["last_fare_ts"] = time.time()   # el candado del precio solo vale con una cotización reciente
         return json.dumps(est)
 
     if name == "crear_viaje":
@@ -183,12 +186,13 @@ def run_tool(name: str, args: dict, phone: str, session: dict | None = None) -> 
                 ctx = session.setdefault("context", {})
                 ctx["active_ride"] = {"ride_id": ride_id,
                                       "dest": dest["address"].split(",")[0].strip(),
-                                      "fare": ctx.get("last_fare")}
+                                      # el precio que guardó taxi-api (lo recalcula al crear)
+                                      "fare": ride.get("fare") or ctx.get("last_fare")}
             return json.dumps({
                 "success":      True,
                 "ride_id":      ride_id,
                 "status":       ride.get("status", "requested"),
-                "fare":         ride.get("total_fare"),
+                "fare":         ride.get("fare"),
             })
         return json.dumps({"error": "No se pudo crear el viaje. Intenta de nuevo."})
 

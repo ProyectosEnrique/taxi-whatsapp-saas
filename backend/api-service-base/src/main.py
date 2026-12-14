@@ -162,6 +162,43 @@ async def _location_history_loop():
         await asyncio.sleep(settings.LOCATION_SNAPSHOT_S)
 
 
+async def _fare_report_loop():
+    """Después de FARE_REPORT_HOUR (hora de México): reporte de precios de los viajes de ayer al operador y a los
+    encargados principales de base (services/fare_report.py). Una vez por día; sin viajes no se manda."""
+    from .services import fare_report as fr
+    from .services.telegram import send_message
+    if not settings.FARE_REPORT_ENABLED:
+        return
+    await asyncio.sleep(60)
+
+    def _work():
+        db = SessionLocal()
+        try:
+            day = fr.pending_day(db)
+            if day is None:
+                return None
+            summary = fr.build(db, day)
+            chats = fr.recipients(db) if summary["viajes"] else []
+            fr.mark_done(db, day, summary)          # antes de mandar: si Telegram falla no se repite cada 10 min
+            return summary, chats
+        finally:
+            db.close()
+
+    while True:
+        try:
+            done = await asyncio.to_thread(_work)
+            if done:
+                summary, chats = done
+                text = fr.report_text(summary) if chats else ""
+                for chat in chats:
+                    await send_message(chat, text)
+                logger.info(f"[FareReport] {summary['dia']}: {summary['viajes']} viajes, "
+                            f"{len(summary['formula'])} con fórmula, {len(summary['raros'])} a revisar → {len(chats)} chats")
+        except Exception as exc:
+            logger.error(f"[FareReport] Error: {exc}")
+        await asyncio.sleep(600)
+
+
 async def _ride_timeout_monitor():
     """
     Cada 60 s revisa viajes REQUESTED sin conductor asignado.
@@ -389,6 +426,7 @@ async def lifespan(app: FastAPI):
     asyncio.create_task(_ride_timeout_monitor())
     asyncio.create_task(_live_location_monitor())
     asyncio.create_task(_location_history_loop())
+    asyncio.create_task(_fare_report_loop())
 
     # Registrar webhook del bot de Telegram con Telegram API
     if settings.TELEGRAM_BOT_TOKEN and settings.PUBLIC_URL:

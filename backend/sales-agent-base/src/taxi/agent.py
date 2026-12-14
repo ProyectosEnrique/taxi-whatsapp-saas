@@ -9,6 +9,7 @@ taxi-api en taxi_client.py y el prompt en prompts.py.
 import json
 import logging
 import re
+import time
 from typing import Optional
 
 from . import llm_cascade, prompts, session as sess, taxi_client, tools
@@ -32,6 +33,34 @@ def _looks_broken(text: str) -> bool:
     lines = [l for l in text.splitlines() if l.strip()]
     junk = sum(1 for l in lines if _DOTS_LINE_RE.match(l))
     return junk >= 3
+
+
+# Candado del precio (2026-12-14): la IA copia la tarifa de estimar_tarifa() en el resumen, pero nada revisaba
+# que el número fuera el mismo. En las líneas de precio (💰, "MXN", "tarifa", "precio", "cuesta", "cobra") todo
+# "$N" de $30 o más que no coincida se cambia por la tarifa calculada. Montos chicos (regalos de $5–$20) no se tocan.
+FARE_GUARD_MAX_AGE_S = 30 * 60
+_PRICE_LINE_RE = re.compile(r"💰|\bMXN\b|tarifa|precio|cuesta|cobr", re.I)
+_AMOUNT_RE = re.compile(r"\$\s?(\d{1,3}(?:,\d{3})*|\d+)(?:\.\d{1,2})?")
+
+
+def guard_fare(text: str, ctx: dict, now: float | None = None) -> tuple[str, bool]:
+    """Devuelve (texto, ¿se corrigió?). Solo actúa con una cotización de los últimos 30 min."""
+    fare, ts = ctx.get("last_fare"), ctx.get("last_fare_ts")
+    if not fare or not ts or (now or time.time()) - ts > FARE_GUARD_MAX_AGE_S:
+        return text, False
+    good = round(float(fare))
+    changed = False
+
+    def _fix(m):
+        nonlocal changed
+        value = float(m.group(1).replace(",", ""))
+        if value < 30 or round(value) == good:
+            return m.group(0)
+        changed = True
+        return f"${good}"
+
+    lines = [(_AMOUNT_RE.sub(_fix, l) if _PRICE_LINE_RE.search(l) else l) for l in text.split("\n")]
+    return "\n".join(lines), changed
 
 
 def _ride_confirmation_text(session: dict) -> str:
@@ -278,6 +307,11 @@ class TaxiAgent:
                     if round_num < 3:
                         continue
                     final_text = "Perdón, se me trabó el mensaje 🙏 ¿Me lo repites?"
+                else:
+                    final_text, fixed = guard_fare(final_text, ctx)
+                    if fixed:
+                        logger.warning(f"[TaxiAgent] {provider} escribió otro precio; corregido a "
+                                       f"${round(float(ctx['last_fare']))} [{phone}]")
 
                 history.append({"role": "assistant", "content": final_text})
                 session["history"] = history

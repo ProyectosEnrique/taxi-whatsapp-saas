@@ -241,6 +241,35 @@ def trip_fare(db: Session, cfg, olat, olng, dlat, dlng, distance_km: float) -> f
     return calculate_fare(cfg, distance_km) + place_surcharge(o, d)
 
 
+def fare_method(db: Session, cfg, olat, olng, dlat, dlng, pois: list | None = None) -> tuple[str, object, object]:
+    """Con qué se cobró un viaje (para el reporte diario de precios): ("lista" | "parejas" | "formula", lugar de
+    origen, lugar de destino). Mismo orden que trip_fare; la Central no cuenta como lugar."""
+    ok = bool(olat and olng and dlat and dlng)
+    pois = (_active_pois(db) if ok else []) if pois is None else pois
+    o = _place_at(pois, olat, olng) if (pois and ok) else None
+    d = _place_at(pois, dlat, dlng) if (pois and ok) else None
+    if ok and central_list_price(db, cfg, olat, olng, dlat, dlng, pois=pois) is not None:
+        return "lista", o, d
+    if pair_price(db, cfg, o, d) is not None:
+        return "parejas", o, d
+    return "formula", o, d
+
+
+def day_formula(cfg, distance_km: float, night: bool = False) -> float:
+    """La fórmula de la base sin surge ni hora actual: banderazo + km, redondeo a $5, mínima, + noche si se pide."""
+    raw = float(cfg.base_fare) + float(distance_km or 0) * float(cfg.per_km_rate)
+    extra = float(getattr(cfg, "night_surcharge", 0) or 0) if night else 0.0
+    return float(max(_round_to_5(raw), float(cfg.minimum_fare)) + extra)
+
+
+def is_night_hour(cfg, hour: int) -> bool:
+    start = getattr(cfg, "night_start_hour", None)
+    end = getattr(cfg, "night_end_hour", None)
+    if start is None or end is None or start == end:
+        return False
+    return (start <= hour < end) if start < end else (hour >= start or hour < end)
+
+
 def _round_to_5(amount: float) -> int:
     return int(5 * round(amount / 5))
 

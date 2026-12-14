@@ -114,6 +114,12 @@ class Settings(BaseSettings):
     LOCATION_HISTORY_ENABLED: bool = True
     LOCATION_SNAPSHOT_S: int = 60       # una foto por chofer cada minuto (solo mientras comparte en vivo)
     LOCATION_REPORT_HOUR: int = 6       # hora de México en que sale el reporte del día anterior
+    # Reporte diario de precios (services/fare_report.py): viajes cobrados con fórmula y precios fuera de lo normal,
+    # al operador y a los encargados principales de base. Misma hora que el de ubicaciones.
+    FARE_REPORT_ENABLED: bool = True
+    FARE_REPORT_HOUR: int = 6
+    FARE_REPORT_OFF_PCT: float = 40.0   # lista/parejas que se alejan más que esto de la fórmula → "revisar"
+    FARE_REPORT_LONG_KM: float = 25.0   # viaje con fórmula más largo que esto → posible lugar mal ubicado
     COVERAGE_RADIUS_KM: float = 2.0     # una colonia "tiene taxi" si hay uno a esta distancia (= 1er anillo)
     COVERAGE_HOURS: str = "7-22"        # horas de México que cuentan para la cobertura
     # Avisos por cercanía durante el viaje (ubicación en vivo de Telegram):

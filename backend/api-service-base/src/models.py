@@ -398,3 +398,14 @@ class LocationDailyReport(Base):
     map_png    = Column(LargeBinary, nullable=True)
     positions  = Column(Integer, default=0)      # fotos que se resumieron (y se borraron)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class FareDailyReport(Base):
+    """Reporte diario de precios ya enviado (uno por día, hora de México): evita mandarlo dos veces."""
+    __tablename__ = "fare_daily_reports"
+
+    id         = Column(Integer, primary_key=True)
+    day        = Column(Date, unique=True, nullable=False, index=True)
+    trips      = Column(Integer, default=0)
+    summary    = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

@@ -503,3 +503,18 @@ de 10 pm a 6 am (+$10); los asteriscos siguen. Corrigieron 175 de 410 precios de
   Hotel Memora. Faltan: Clínica Santa Lucía, El Sillar, Pueblito de San Ángel, Santa Cecilia, Valle de los Naranjos
   Norte, Hotel JR, Praderas del Bosque.
 - `GET/POST /api/v1/locations/pois` llevan `surcharge`. Tests: `tests/test_tarifas_celaya.py`.
+
+## 34. Candado del precio en el bot + reporte diario de precios (2026-12-14)
+- **Candado (`sales-agent-base/src/taxi/agent.py: guard_fare`):** la IA escribe el resumen con la tarifa de
+  `estimar_tarifa()`, pero nada revisaba el número. Ahora, con una cotización de ≤ 30 min (`context.last_fare` +
+  `last_fare_ts`), en las líneas de precio (💰, "MXN", "tarifa", "precio", "cuesta", "cobr…") todo `$N` ≥ $30 distinto
+  se cambia por la tarifa calculada y queda un warning en el log. Montos chicos (regalos) y otras líneas no se tocan.
+  `crear_viaje` guarda en `active_ride.fare` el precio que devuelve taxi-api (lo recalcula al crear; antes usaba el
+  de la cotización), así "¡Viaje solicitado!" muestra lo que de verdad quedó guardado (p. ej. si cambió a noche).
+- **Reporte (`api-service-base/src/services/fare_report.py`, loop `main._fare_report_loop` cada 10 min):** después de
+  `FARE_REPORT_HOUR` (6, México) revisa los viajes de ayer con `fare_service.fare_method` (lista | parejas | fórmula,
+  mismo orden que `trip_fare`) y manda por Telegram al operador y a los encargados `priority=1` con Telegram:
+  conteo por método, los cobrados con fórmula (qué punto no es lugar de la lista) y los raros (lista/parejas a más de
+  `FARE_REPORT_OFF_PCT` 40 % y $30 de `day_formula`, o fórmula de más de `FARE_REPORT_LONG_KM` 25 km). Sin teléfonos.
+  Tabla `fare_daily_reports` (create_all) = ya enviado; sin viajes no se manda. `FARE_REPORT_ENABLED=false` = apagado.
+- Tests: `tests/test_reporte_precios.py` (4).
