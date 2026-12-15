@@ -211,3 +211,73 @@ def test_street_typed_without_accent_is_found(client, google):
     data["places"] = [_place("Av Tecnológico 145", 20.5410, -100.8160, ["street_address"], "10 de Abril")]
     res = _search(client, "Av. Tecnologico 145 Celaya")
     assert [r["name"] for r in res] == ["Av Tecnológico 145"]
+
+
+# ── Viajes foráneos (2026-12-15) ──────────────────────────────────────────────
+MORELIA = (19.7008, -101.1844)
+
+
+def _with_state(place, state):
+    place["addressComponents"].append({"longText": state, "types": ["administrative_area_level_1", "political"]})
+    return place
+
+
+def test_foraneo_accepted_when_customer_names_the_city(client, google):
+    # Caso real 2026-12-14: "Ahí en la plaza América Morelia" → el bot no lo encontraba (filtro de ~50 km)
+    _, data = google
+    data["places"] = [_with_state(_place("Plaza Las Américas", *MORELIA, ["shopping_mall", "point_of_interest"],
+                                         "Ventura Puente", "Morelia"), "Michoacán")]
+    res = _search(client, "plaza América Morelia", near=CELAYA)
+    assert res[0]["name"] == "Plaza Las Américas" and res[0]["foraneo"] is True
+
+
+def test_foraneo_by_state_name(client, google):
+    _, data = google
+    data["places"] = [_with_state(_place("Aeropuerto Intercontinental de Querétaro", 20.6173, -100.1857,
+                                         ["airport", "point_of_interest"], "", "Colón"), "Querétaro")]
+    res = _search(client, "aeropuerto de Querétaro")
+    assert res and res[0]["foraneo"] is True
+
+
+def test_far_place_without_naming_the_city_is_rejected(client, google):
+    _, data = google
+    data["places"] = [_with_state(_place("Plaza Las Américas", *MORELIA, ["shopping_mall"], "", "Morelia"),
+                                  "Michoacán")]
+    assert _search(client, "plaza Las Américas", near=CELAYA) == []
+
+
+def test_street_named_like_a_state_is_not_foraneo(client, google):
+    # "Hidalgo 45" no es el estado de Hidalgo: la palabra es la calle
+    _, data = google
+    data["places"] = [_with_state(_place("Hidalgo 45", 20.1011, -98.7591, ["street_address"], "Centro", "Pachuca"),
+                                  "Hidalgo")]
+    assert _search(client, "Hidalgo 45", near=CELAYA) == []
+
+
+def test_foraneo_limit_300_km(client, google):
+    _, data = google
+    data["places"] = [_with_state(_place("Macroplaza", 25.6694, -100.3097, ["park"], "Centro", "Monterrey"),
+                                  "Nuevo León")]
+    assert _search(client, "Macroplaza Monterrey") == []
+
+
+def test_local_result_is_not_foraneo(client, google):
+    _, data = google
+    data["places"] = [_place("Hospital General de Celaya", 20.53, -100.81, ["hospital", "point_of_interest"])]
+    assert _search(client, "Hospital General")[0]["foraneo"] is False
+
+
+def test_estimate_warns_on_foraneo(client, google):
+    body = {"origin": {"lat": CELAYA[0], "lng": CELAYA[1]}, "destination": {"lat": MORELIA[0], "lng": MORELIA[1]}}
+    r = client.post("/api/v1/whatsapp/rides/estimate", json=body, headers={"x-taxi-internal-key": "x"}).json()
+    assert r["foraneo"] is True and "casetas" in r["aviso"]
+    body["destination"] = {"lat": 20.53, "lng": -100.81}
+    r = client.post("/api/v1/whatsapp/rides/estimate", json=body, headers={"x-taxi-internal-key": "x"}).json()
+    assert "aviso" not in r
+
+
+def test_calle_named_like_a_state_is_not_foraneo(client, google):
+    _, data = google
+    data["places"] = [_with_state(_place("Calle Hidalgo", 20.1011, -98.7591, ["route"], "Centro", "Pachuca"),
+                                  "Hidalgo")]
+    assert _search(client, "calle Hidalgo", near=CELAYA) == []

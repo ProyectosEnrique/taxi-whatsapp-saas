@@ -913,6 +913,9 @@ async def _send_ride(trip: Trip, drivers: list[Driver], dist: dict[int, float]) 
         f"💰 Tarifa aprox.: ${float(trip.fare):.0f} | {trip.distance_km} km\n"
         f"👤 Cliente: {customer_label(trip.customer_name, trip.customer_phone)}"
     )
+    from ..fare_service import is_foraneo, FORANEO_AVISO
+    if is_foraneo(trip.origin_lat, trip.origin_lng, trip.destination_lat, trip.destination_lng):
+        text += "\n🛣 <b>" + FORANEO_AVISO + "</b>"
     buttons = [[{"text": "✅ Aceptar viaje", "callback_data": f"accept_{trip.trip_id}"}]]
 
     notifications: list[tuple[str, int]] = []

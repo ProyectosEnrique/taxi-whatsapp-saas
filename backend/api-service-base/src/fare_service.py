@@ -85,6 +85,28 @@ def _osrm_route(olat: float, olng: float, dlat: float, dlng: float) -> tuple[flo
     return None
 
 
+# ── Viajes foráneos (2026-12-15) ──────────────────────────────────────────────
+# Fuera de la zona de la base (radio CITY_BBOX_DEG x 111 x 1.5 km, ~50 km) y hasta FORANEO_MAX_KM.
+# Se cobran con la misma fórmula; casetas aparte y el chofer confirma el precio al aceptar.
+FORANEO_MAX_KM = 300.0
+FORANEO_AVISO = "Viaje foráneo: casetas aparte; el chofer confirma el precio al aceptar."
+
+
+def zone_km() -> float:
+    from .config import settings
+    return (settings.CITY_BBOX_DEG or 0.3) * 111 * 1.5
+
+
+def is_foraneo(olat, olng, dlat, dlng) -> bool:
+    """¿Algún extremo del viaje queda fuera de la zona de la base?"""
+    from .config import settings
+    if not (settings.CITY_LAT and settings.CITY_LNG):
+        return False
+    lim = zone_km()
+    return any(lat and lng and _straight_km(settings.CITY_LAT, settings.CITY_LNG, lat, lng) > lim
+               for lat, lng in ((olat, olng), (dlat, dlng)))
+
+
 def route_km_min(olat: float, olng: float, dlat: float, dlng: float) -> tuple[float, int]:
     """(km por calle, minutos estimados)."""
     if not (olat and olng and dlat and dlng):

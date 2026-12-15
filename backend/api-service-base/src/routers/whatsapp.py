@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Customer, Driver, LocalPOI, Trip, TripStatus
 from ..auth import hash_password
-from ..fare_service import get_fare_config, trip_fare, route_km_min
+from ..fare_service import get_fare_config, trip_fare, route_km_min, is_foraneo, FORANEO_AVISO, FORANEO_MAX_KM
 from ..config import settings
 from ..services import trip_chat
 
@@ -193,8 +193,16 @@ def _colonia_ciudad(components: list, text_key: str) -> tuple[str, str]:
     return colonia, ciudad
 
 
-def _result(name, address, lat, lng, colonia, ciudad, precision) -> dict:
+def _region_words(components: list, text_key: str) -> str:
+    """Municipio y estado (para reconocer que el cliente nombró otra ciudad: viaje foráneo)."""
+    return " ".join(c.get(text_key) or "" for c in components
+                    if set(c.get("types") or []) & {"locality", "administrative_area_level_1",
+                                                      "administrative_area_level_2"})
+
+
+def _result(name, address, lat, lng, colonia, ciudad, precision, region="") -> dict:
     return {
+        "_region":       f"{ciudad} {region}",
         "name":          name,
         "short_address": ", ".join(p.strip() for p in address.split(",")[:2]),
         "address":       address,
@@ -234,7 +242,8 @@ async def _places_search(query: str, client: httpx.AsyncClient,
         colonia, ciudad = _colonia_ciudad(p.get("addressComponents") or [], "longText")
         name = (p.get("displayName") or {}).get("text") or p.get("formattedAddress", "").split(",")[0]
         results.append(_result(name, p.get("formattedAddress", ""), loc["latitude"], loc["longitude"],
-                               colonia, ciudad, _precision(set(p.get("types") or []))))
+                               colonia, ciudad, _precision(set(p.get("types") or [])),
+                               _region_words(p.get("addressComponents") or [], "longText")))
     return results
 
 
@@ -261,7 +270,8 @@ async def _geocode_google(query: str, client: httpx.AsyncClient,
         colonia, ciudad = _colonia_ciudad(r.get("address_components") or [], "long_name")
         results.append(_result(r["formatted_address"].split(",")[0], r["formatted_address"],
                                loc["lat"], loc["lng"], colonia, ciudad,
-                               _precision(set(r.get("types") or []), r["geometry"].get("location_type"))))
+                               _precision(set(r.get("types") or []), r["geometry"].get("location_type")),
+                               _region_words(r.get("address_components") or [], "long_name")))
     return results
 
 
@@ -309,8 +319,9 @@ def _nom_to_result(item: dict) -> dict:
         precision = "exacto"
     colonia = addr.get("suburb") or addr.get("neighbourhood") or addr.get("quarter") or ""
     ciudad = addr.get("city") or addr.get("town") or addr.get("village") or addr.get("municipality") or ""
+    region = " ".join(addr.get(k) or "" for k in ("municipality", "county", "state"))
     return _result(name, item.get("display_name", ""), float(item.get("lat", 0)),
-                   float(item.get("lon", 0)), colonia, ciudad, precision)
+                   float(item.get("lon", 0)), colonia, ciudad, precision, region)
 
 
 _STOP_WORDS = {"de", "del", "la", "el", "los", "las", "en", "y", "a",
@@ -343,13 +354,46 @@ def _result_matches_query(result: dict, query: str) -> bool:
     return matches > 0
 
 
+def _words(text: str) -> set:
+    return set(re.sub(r"[^\w\s]", " ", _plain(text)).split())
+
+
+def _foraneo_ok(result: dict, query: str) -> bool:
+    """Viaje foráneo (2026-12-15): un lugar fuera de la zona solo se acepta si el cliente nombró su
+    ciudad o estado ("Plaza América Morelia", "aeropuerto de Querétaro") y está a ≤ FORANEO_MAX_KM.
+    La palabra no cuenta si también es el nombre del lugar o la calle: "Hidalgo 45" no es el estado
+    de Hidalgo."""
+    if settings.CITY_LAT and settings.CITY_LNG and _haversine_km(
+            settings.CITY_LAT, settings.CITY_LNG, result["lat"], result["lng"]) > FORANEO_MAX_KM:
+        return False
+    named = _query_words(query)
+    if _is_street_query(query):          # en una dirección la palabra del nombre es la calle, no la ciudad
+        named -= _words(result.get("name", ""))
+    return bool(named & _words(result.get("_region", "")))
+
+
+_STREET_RE = re.compile(r"\d|^(calle|c\.|av|av\.|avenida|blvd|boulevard|bulevar|privada|priv|carretera|"
+                        r"camino|prolongacion|prolongación|andador|callejon|callejón)\b", re.I)
+
+
+def _is_street_query(query: str) -> bool:
+    return bool(_STREET_RE.search(_clean_query(query).strip()))
+
+
 def _keep(results: list, query: str, ref_lat, ref_lng) -> list:
     """Quita lo de nivel ciudad, lo que no tiene que ver con lo que escribió, lo que
     está fuera de zona y los repetidos (a < SAME_PLACE_M); los exactos primero."""
-    out = [r for r in results
-           if r["_precision"] != "ciudad"
-           and _result_matches_query(r, query)
-           and _within_radius(r, ref_lat, ref_lng)]
+    out = []
+    for r in results:
+        if r["_precision"] == "ciudad" or not _result_matches_query(r, query):
+            continue
+        if _within_radius(r, ref_lat, ref_lng):
+            r["foraneo"] = False
+        elif _foraneo_ok(r, query):
+            r["foraneo"] = True
+        else:
+            continue
+        out.append(r)
     out.sort(key=lambda r: r["aproximado"])   # estable: respeta el orden del proveedor
     # El mismo lugar con otro nombre: se queda el primero
     unique = []
@@ -358,6 +402,7 @@ def _keep(results: list, query: str, ref_lat, ref_lng) -> list:
             unique.append(r)
     for r in unique:
         r.pop("_precision", None)
+        r.pop("_region", None)
     return unique
 
 
@@ -522,11 +567,15 @@ def estimate_fare(payload: dict, db: Session = Depends(get_db), _=Depends(_auth)
     distance_km, minutes = route_km_min(olat, olng, dlat, dlng)   # por calle, no línea recta
     cfg = get_fare_config(db)
     fare = trip_fare(db, cfg, olat, olng, dlat, dlng, distance_km)   # lista de la Central o fórmula
-    return {
+    out = {
         "fare": round(fare, 2),
         "distance_km": round(distance_km, 2),
         "duration_minutes": minutes,
     }
+    if is_foraneo(olat, olng, dlat, dlng):
+        out["foraneo"] = True
+        out["aviso"] = FORANEO_AVISO
+    return out
 
 
 @router.post("/rides/create")
@@ -550,6 +599,9 @@ async def create_ride(payload: dict, db: Session = Depends(get_db), _=Depends(_a
     distance_km, _ = route_km_min(olat, olng, dlat, dlng)   # mismo cálculo que la estimación
     cfg = get_fare_config(db)
     fare = trip_fare(db, cfg, olat, olng, dlat, dlng, distance_km)   # lista de la Central o fórmula
+
+    foraneo = is_foraneo(olat, olng, dlat, dlng)
+    foraneo_line = f"🛣 <b>{FORANEO_AVISO}</b>\n" if foraneo else ""
 
     # Viaje programado si viene scheduled_at
     scheduled_at_raw = payload.get("scheduled_at")
@@ -634,6 +686,7 @@ async def create_ride(payload: dict, db: Session = Depends(get_db), _=Depends(_a
                             f"📍 <a href='{maps_o}'>Origen</a>: {trip.origin_address}\n"
                             f"🏁 <a href='{maps_d}'>Destino</a>: {trip.destination_address}\n"
                             f"💰 ${float(fare):.0f} MXN | {round(distance_km, 1)} km\n"
+                            f"{foraneo_line}"
                             f"👤 {c_name}",
                             [[{"text": "✅ Aceptar viaje", "callback_data": f"accept_{trip.trip_id}"}]],
                         )
@@ -686,6 +739,7 @@ async def create_ride(payload: dict, db: Session = Depends(get_db), _=Depends(_a
             f"📍 <a href='{maps_orig}'>Origen</a>: {trip.origin_address}\n"
             f"🏁 <a href='{maps_dest}'>Destino</a>: {trip.destination_address}\n"
             f"💰 Tarifa aprox.: ${fare:.0f} | {round(distance_km, 1)} km\n"
+            f"{foraneo_line}"
             f"🔍 <a href='{tracking_url}'>Seguimiento en vivo</a>"
             f"{asign_note}"
         )
@@ -705,6 +759,7 @@ async def create_ride(payload: dict, db: Session = Depends(get_db), _=Depends(_a
         "destination_address": trip.destination_address,
         "scheduled_at": scheduled_at.isoformat() if scheduled_at else None,
         "tracking_url": tracking_url,
+        "foraneo": foraneo,
     }
 
 

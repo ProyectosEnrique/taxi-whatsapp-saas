@@ -148,7 +148,7 @@ def run_tool(name: str, args: dict, phone: str, session: dict | None = None) -> 
                                         "un lugar de referencia cercano o que comparta su ubicación."})
         ctx["anchor"] = {"lat": results[0]["lat"], "lng": results[0]["lng"]}
         return json.dumps({"results": [
-            {k: r.get(k) for k in ("name", "colonia", "ciudad", "aproximado", "lat", "lng", "short_address")}
+            {k: r.get(k) for k in ("name", "colonia", "ciudad", "aproximado", "foraneo", "lat", "lng", "short_address")}
             for r in results[:3]
         ]})
 
@@ -163,6 +163,7 @@ def run_tool(name: str, args: dict, phone: str, session: dict | None = None) -> 
             ctx = session.setdefault("context", {})
             ctx["last_fare"] = est["fare"]
             ctx["last_fare_ts"] = time.time()   # el candado del precio solo vale con una cotización reciente
+            ctx["last_foraneo"] = bool(est.get("foraneo"))
         return json.dumps(est)
 
     if name == "crear_viaje":
@@ -187,7 +188,8 @@ def run_tool(name: str, args: dict, phone: str, session: dict | None = None) -> 
                 ctx["active_ride"] = {"ride_id": ride_id,
                                       "dest": dest["address"].split(",")[0].strip(),
                                       # el precio que guardó taxi-api (lo recalcula al crear)
-                                      "fare": ride.get("fare") or ctx.get("last_fare")}
+                                      "fare": ride.get("fare") or ctx.get("last_fare"),
+                                      "foraneo": bool(ride.get("foraneo", ctx.get("last_foraneo")))}
             return json.dumps({
                 "success":      True,
                 "ride_id":      ride_id,

@@ -518,3 +518,22 @@ de 10 pm a 6 am (+$10); los asteriscos siguen. Corrigieron 175 de 410 precios de
   `FARE_REPORT_OFF_PCT` 40 % y $30 de `day_formula`, o fórmula de más de `FARE_REPORT_LONG_KM` 25 km). Sin teléfonos.
   Tabla `fare_daily_reports` (create_all) = ya enviado; sin viajes no se manda. `FARE_REPORT_ENABLED=false` = apagado.
 - Tests: `tests/test_reporte_precios.py` (4).
+
+## 35. Viajes foráneos (2026-12-15)
+Caso real 2026-12-14: un cliente pidió Celaya → "Plaza América Morelia" y el bot no lo encontró 3 veces (el filtro
+`_within_radius` tira todo lo que está a más de ~50 km) y se perdió el viaje. Decisión del dueño: **sí se hacen
+foráneos, con la misma fórmula de la Central, hasta 300 km, avisando que las casetas van aparte y que el chofer
+confirma el precio al aceptar.**
+- **Búsqueda (`whatsapp._keep` → `_foraneo_ok`):** un lugar fuera de la zona se acepta (marcado `foraneo: true`) solo
+  si el cliente nombró su ciudad, municipio o estado (`_region`: locality / admin_area 1-2 de Google, municipality /
+  county / state de Nominatim) y está a ≤ `fare_service.FORANEO_MAX_KM` (300) del centro de operación. En direcciones
+  (`_is_street_query`: con número o que empiezan con calle/av/blvd…) no cuenta la palabra que es el nombre de la calle:
+  "Hidalgo 45" o "calle Hidalgo" no son el estado de Hidalgo. Lo local sigue igual (`foraneo: false`).
+- **Tarifa:** la misma (`trip_fare`: lista → parejas → fórmula). `is_foraneo()` (algún extremo fuera de la zona) →
+  `rides/estimate` agrega `foraneo` + `aviso` (`FORANEO_AVISO`); `rides/create` devuelve `foraneo`; el aviso va en
+  el Telegram del chofer (asignado y "Nuevo viaje disponible") y del operador.
+- **Bot:** regla "VIAJE FORÁNEO" en el prompt (si solo dice la ciudad, pregunta a qué lugar; busca "<lugar> <ciudad>";
+  pone "🛣 <aviso>" bajo el precio). `_ride_confirmation_text` agrega el aviso (`active_ride.foraneo`).
+- **Bug arreglado de paso:** el candado del precio (`_AMOUNT_RE`) leía "145" de "$1455" y escribía "$14555"; solo
+  pasaba con tarifas de 4 cifras.
+- Tests: `tests/test_geocode.py` (8 nuevos).

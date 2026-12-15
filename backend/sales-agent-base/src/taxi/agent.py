@@ -38,9 +38,13 @@ def _looks_broken(text: str) -> bool:
 # Candado del precio (2026-12-14): la IA copia la tarifa de estimar_tarifa() en el resumen, pero nada revisaba
 # que el número fuera el mismo. En las líneas de precio (💰, "MXN", "tarifa", "precio", "cuesta", "cobra") todo
 # "$N" de $30 o más que no coincida se cambia por la tarifa calculada. Montos chicos (regalos de $5–$20) no se tocan.
+# Viaje foráneo (2026-12-15): mismo texto que taxi-api (fare_service.FORANEO_AVISO)
+FORANEO_AVISO = "Viaje foráneo: casetas aparte; el chofer confirma el precio al aceptar."
 FARE_GUARD_MAX_AGE_S = 30 * 60
 _PRICE_LINE_RE = re.compile(r"💰|\bMXN\b|tarifa|precio|cuesta|cobr", re.I)
-_AMOUNT_RE = re.compile(r"\$\s?(\d{1,3}(?:,\d{3})*|\d+)(?:\.\d{1,2})?")
+# Con coma de miles ("$1,455") o sin ella ("$1455"). Antes el primer patrón aceptaba "145" de "$1455" y el
+# candado escribía "$14555" (solo pasaba con tarifas de 4 cifras: viajes foráneos).
+_AMOUNT_RE = re.compile(r"\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?")
 
 
 def guard_fare(text: str, ctx: dict, now: float | None = None) -> tuple[str, bool]:
@@ -73,6 +77,8 @@ def _ride_confirmation_text(session: dict) -> str:
         lines.append(f"🔴 Destino: *{ride['dest']}*")
     if ride.get("fare"):
         lines.append(f"💰 Tarifa aproximada: *${float(ride['fare']):.0f} MXN*")
+    if ride.get("foraneo"):
+        lines.append(f"🛣 {FORANEO_AVISO}")
     lines += ["", "🔍 Buscando conductor disponible...",
               "Te avisaremos cuando un conductor acepte tu viaje.", "",
               "_Escribe *cancelar* si cambias de opinión._"]
