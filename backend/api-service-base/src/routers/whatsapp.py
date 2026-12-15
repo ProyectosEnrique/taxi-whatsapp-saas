@@ -426,6 +426,28 @@ def _contains(seq: tuple, sub: tuple) -> bool:
     return any(seq[i:i + len(sub)] == sub for i in range(len(seq) - len(sub) + 1))
 
 
+# Viajes foráneos (2026-12-15): "Central de Autobuses Morelia" caía en la Central de Celaya (la lista local
+# gana antes que Google y "central autobuses" coincidía). Si el cliente nombra otra ciudad, la lista local no
+# aplica y se busca en Google. Solo ciudades y estados (sin acentos); nada que también sea colonia de Celaya.
+_OTRAS_CIUDADES = (
+    "morelia", "queretaro", "leon", "irapuato", "salamanca", "guanajuato", "salvatierra", "acambaro",
+    "cortazar", "villagran", "apaseo el grande", "apaseo el alto", "san miguel de allende", "dolores hidalgo",
+    "silao", "moroleon", "uriangato", "yuriria", "valle de santiago", "jaral del progreso", "tarimoro",
+    "comonfort", "santa cruz de juventino rosas", "juventino rosas", "san juan del rio", "tequisquiapan",
+    "maravatio", "zinapecuaro", "patzcuaro", "uruapan", "michoacan", "aguascalientes", "san luis potosi",
+    "guadalajara", "toluca", "cdmx", "ciudad de mexico", "pachuca", "zitacuaro", "puruandiro", "cuitzeo",
+)
+
+
+def _spaced(text: str) -> str:
+    return " " + " ".join(re.sub(r"[^\w\s]", " ", _plain(text)).split()) + " "
+
+
+def _cities_named(text: str) -> set:
+    t = _spaced(text)
+    return {c for c in _OTRAS_CIUDADES if f" {c} " in t}
+
+
 def _local_poi_results(db: Session, query: str, ref_lat, ref_lng) -> list:
     """Lugar local que corresponde a lo que escribió el cliente: el nombre igual, o el nombre
     (de 2+ palabras) dentro del texto si no trae números (con número es una dirección)."""
@@ -434,6 +456,7 @@ def _local_poi_results(db: Session, query: str, ref_lat, ref_lng) -> list:
     if not qk:
         return []
     has_digits = any(ch.isdigit() for ch in query)
+    cities = _cities_named(query)          # "... Morelia": solo lugares locales que también digan Morelia
     try:
         pois = db.query(LocalPOI).filter(LocalPOI.is_active == True).all()  # noqa: E712
     except Exception as e:
@@ -441,6 +464,8 @@ def _local_poi_results(db: Session, query: str, ref_lat, ref_lng) -> list:
         return []
     best, best_score = [], (0, 0)
     for p in pois:
+        if cities and not cities <= _cities_named(p.name):   # el nombre, no la dirección ("…, Guanajuato")
+            continue
         pk, pfull = _poi_key(p.name), _poi_key(p.name, _POI_ARTICLES)
         if not pk:
             continue

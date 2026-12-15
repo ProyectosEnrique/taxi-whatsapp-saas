@@ -536,4 +536,7 @@ confirma el precio al aceptar.**
   pone "🛣 <aviso>" bajo el precio). `_ride_confirmation_text` agrega el aviso (`active_ride.foraneo`).
 - **Bug arreglado de paso:** el candado del precio (`_AMOUNT_RE`) leía "145" de "$1455" y escribía "$14555"; solo
   pasaba con tarifas de 4 cifras.
-- Tests: `tests/test_geocode.py` (8 nuevos).
+- **Lista local vs. otra ciudad:** "Central de Autobuses Morelia" caía en la Central de Celaya (los lugares locales van
+  antes que Google). Si el texto nombra una ciudad de `_OTRAS_CIUDADES` que no está en el nombre del lugar local, ese
+  lugar no aplica y se busca en Google.
+- Tests: `tests/test_geocode.py` (9 nuevos).

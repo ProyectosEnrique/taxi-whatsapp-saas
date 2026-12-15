@@ -281,3 +281,29 @@ def test_calle_named_like_a_state_is_not_foraneo(client, google):
     data["places"] = [_with_state(_place("Calle Hidalgo", 20.1011, -98.7591, ["route"], "Centro", "Pachuca"),
                                   "Hidalgo")]
     assert _search(client, "calle Hidalgo", near=CELAYA) == []
+
+
+class _FakeDB:
+    def __init__(self, pois):
+        self.pois = pois
+
+    def query(self, *a):
+        return self
+
+    def filter(self, *a):
+        return self
+
+    def all(self):
+        return self.pois
+
+
+def test_central_de_otra_ciudad_no_cae_en_la_central_local():
+    # En producción "Central de Autobuses Morelia" salía como la Central de Celaya (lista local)
+    from types import SimpleNamespace
+    central = SimpleNamespace(name="Central de Autobuses de Celaya", address="", lat=20.5395, lng=-100.8370,
+                              kind="central", is_active=True)
+    db = _FakeDB([central])
+    assert whatsapp._local_poi_results(db, "Central de Autobuses Morelia", *CELAYA) == []
+    assert whatsapp._local_poi_results(db, "central de autobuses de León", *CELAYA) == []
+    assert whatsapp._local_poi_results(db, "Central de Autobuses", *CELAYA)[0]["name"] == central.name
+    assert whatsapp._local_poi_results(db, "Central de Autobuses de Celaya", *CELAYA)[0]["name"] == central.name
