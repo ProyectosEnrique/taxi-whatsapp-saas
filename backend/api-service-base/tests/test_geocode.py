@@ -283,6 +283,21 @@ def test_calle_named_like_a_state_is_not_foraneo(client, google):
     assert _search(client, "calle Hidalgo", near=CELAYA) == []
 
 
+def test_queretaro_inside_zone_is_foraneo(client, google):
+    # 2026-12-16: umbral de foráneo a 25 km — Querétaro (~45 km) lleva aviso de casetas
+    _, data = google
+    data["places"] = [_with_state(_place("Plaza de Armas", 20.5931, -100.3897, ["park", "point_of_interest"],
+                                         "Centro", "Querétaro"), "Querétaro")]
+    res = _search(client, "Plaza de Armas Querétaro")
+    assert res and res[0]["foraneo"] is True
+
+
+def test_estimate_warns_on_salvatierra(client, google):
+    body = {"origin": {"lat": CELAYA[0], "lng": CELAYA[1]}, "destination": {"lat": 20.2136, "lng": -100.8803}}
+    r = client.post("/api/v1/whatsapp/rides/estimate", json=body, headers={"x-taxi-internal-key": "x"}).json()
+    assert r["foraneo"] is True and "casetas" in r["aviso"]
+
+
 class _FakeDB:
     def __init__(self, pois):
         self.pois = pois

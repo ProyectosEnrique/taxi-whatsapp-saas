@@ -86,25 +86,25 @@ def _osrm_route(olat: float, olng: float, dlat: float, dlng: float) -> tuple[flo
 
 
 # ── Viajes foráneos (2026-12-15) ──────────────────────────────────────────────
-# Fuera de la zona de la base (radio CITY_BBOX_DEG x 111 x 1.5 km, ~50 km) y hasta FORANEO_MAX_KM.
-# Se cobran con la misma fórmula; casetas aparte y el chofer confirma el precio al aceptar.
+# El buscador acepta lugares hasta FORANEO_MAX_KM si el cliente nombra la ciudad o el estado.
+# Cuenta como foráneo (aviso de casetas) si algún extremo queda a más de FORANEO_MIN_KM del centro
+# (2026-12-16: 25 km, para que Querétaro ~45 km y Salvatierra ~35 km también lleven el aviso). Se cobran con la misma fórmula; casetas aparte y el chofer confirma el precio al aceptar.
 FORANEO_MAX_KM = 300.0
+FORANEO_MIN_KM = 25.0
 FORANEO_AVISO = "Viaje foráneo: casetas aparte; el chofer confirma el precio al aceptar."
 
 
-def zone_km() -> float:
+def is_foraneo_point(lat, lng) -> bool:
+    """¿Este punto queda a más de FORANEO_MIN_KM del centro de la base?"""
     from .config import settings
-    return (settings.CITY_BBOX_DEG or 0.3) * 111 * 1.5
+    if not (settings.CITY_LAT and settings.CITY_LNG and lat and lng):
+        return False
+    return _straight_km(settings.CITY_LAT, settings.CITY_LNG, lat, lng) > FORANEO_MIN_KM
 
 
 def is_foraneo(olat, olng, dlat, dlng) -> bool:
-    """¿Algún extremo del viaje queda fuera de la zona de la base?"""
-    from .config import settings
-    if not (settings.CITY_LAT and settings.CITY_LNG):
-        return False
-    lim = zone_km()
-    return any(lat and lng and _straight_km(settings.CITY_LAT, settings.CITY_LNG, lat, lng) > lim
-               for lat, lng in ((olat, olng), (dlat, dlng)))
+    """¿Algún extremo del viaje queda a más de FORANEO_MIN_KM del centro?"""
+    return is_foraneo_point(olat, olng) or is_foraneo_point(dlat, dlng)
 
 
 def route_km_min(olat: float, olng: float, dlat: float, dlng: float) -> tuple[float, int]:

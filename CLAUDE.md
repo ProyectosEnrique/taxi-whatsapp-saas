@@ -528,8 +528,11 @@ confirma el precio al aceptar.**
   si el cliente nombró su ciudad, municipio o estado (`_region`: locality / admin_area 1-2 de Google, municipality /
   county / state de Nominatim) y está a ≤ `fare_service.FORANEO_MAX_KM` (300) del centro de operación. En direcciones
   (`_is_street_query`: con número o que empiezan con calle/av/blvd…) no cuenta la palabra que es el nombre de la calle:
-  "Hidalgo 45" o "calle Hidalgo" no son el estado de Hidalgo. Lo local sigue igual (`foraneo: false`).
-- **Tarifa:** la misma (`trip_fare`: lista → parejas → fórmula). `is_foraneo()` (algún extremo fuera de la zona) →
+  "Hidalgo 45" o "calle Hidalgo" no son el estado de Hidalgo. Dentro de la zona de búsqueda, `foraneo` =
+  `is_foraneo_point()` (más de 25 km del centro).
+- **Tarifa:** la misma (`trip_fare`: lista → parejas → fórmula). `is_foraneo()` (algún extremo a más de `FORANEO_MIN_KM` = 25 km del
+  centro; 2026-12-16 el dueño lo bajó de ~50 para que Querétaro ~45 km y Salvatierra ~35 km lleven el aviso; la zona
+  de búsqueda sigue en ~50 km) →
   `rides/estimate` agrega `foraneo` + `aviso` (`FORANEO_AVISO`); `rides/create` devuelve `foraneo`; el aviso va en
   el Telegram del chofer (asignado y "Nuevo viaje disponible") y del operador.
 - **Bot:** regla "VIAJE FORÁNEO" en el prompt (si solo dice la ciudad, pregunta a qué lugar; busca "<lugar> <ciudad>";
@@ -539,4 +542,4 @@ confirma el precio al aceptar.**
 - **Lista local vs. otra ciudad:** "Central de Autobuses Morelia" caía en la Central de Celaya (los lugares locales van
   antes que Google). Si el texto nombra una ciudad de `_OTRAS_CIUDADES` que no está en el nombre del lugar local, ese
   lugar no aplica y se busca en Google.
-- Tests: `tests/test_geocode.py` (9 nuevos).
+- Tests: `tests/test_geocode.py` (11).

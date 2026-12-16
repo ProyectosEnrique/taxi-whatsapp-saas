@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Customer, Driver, LocalPOI, Trip, TripStatus
 from ..auth import hash_password
-from ..fare_service import get_fare_config, trip_fare, route_km_min, is_foraneo, FORANEO_AVISO, FORANEO_MAX_KM
+from ..fare_service import get_fare_config, trip_fare, route_km_min, is_foraneo, is_foraneo_point, FORANEO_AVISO, FORANEO_MAX_KM
 from ..config import settings
 from ..services import trip_chat
 
@@ -388,7 +388,7 @@ def _keep(results: list, query: str, ref_lat, ref_lng) -> list:
         if r["_precision"] == "ciudad" or not _result_matches_query(r, query):
             continue
         if _within_radius(r, ref_lat, ref_lng):
-            r["foraneo"] = False
+            r["foraneo"] = is_foraneo_point(r["lat"], r["lng"])
         elif _foraneo_ok(r, query):
             r["foraneo"] = True
         else:
