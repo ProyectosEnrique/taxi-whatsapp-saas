@@ -16,6 +16,20 @@ from .stt_client import get_stt_client
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# El monitor del VPS (vps-deploy/scripts/06-monitor-containers.sh) toca el webhook cada 2 min con este
+# número y sin firma: el 403 prueba que el gateway vive. No se anota (ensuciaba ~720 líneas/día).
+MONITOR_FROM = "whatsapp:+10000000000"
+
+
+class _QuietWebhook403(logging.Filter):
+    """Quita del access log los 403 del webhook; los rechazos reales igual quedan en el WARNING."""
+    def filter(self, record):
+        a = record.args
+        return not (isinstance(a, tuple) and len(a) >= 5 and a[2] == "/webhook/twilio" and a[4] == 403)
+
+
+logging.getLogger("uvicorn.access").addFilter(_QuietWebhook403())
+
 app = FastAPI(title="Taxi WhatsApp Gateway")
 
 # Dedup cache: {message_id: timestamp} — prevents double-processing Meta retries
@@ -438,7 +452,8 @@ async def twilio_webhook(
         logger.info(f"[TaxiGW] Línea anterior: {From} → aviso de número nuevo")
         return _twiml(LEGACY_REPLY)  # TwiML responde desde el mismo número que recibió
     if not _verify_twilio_signature(webhook_url, form_dict, x_twilio_signature):
-        logger.warning(f"[TaxiGW] Firma de Twilio inválida — request rechazado (From={From!r})")
+        if From != MONITOR_FROM:
+            logger.warning(f"[TaxiGW] Firma de Twilio inválida — request rechazado (From={From!r})")
         return Response(status_code=403)
 
     phone         = From.replace("whatsapp:", "").strip()
